@@ -4,7 +4,7 @@ An Android app (Flutter) and REST backend (Node.js + TypeScript + PostgreSQL) th
 
 ```
 app/       Flutter Android app
-backend/   REST API, PostgreSQL migrations, admin dashboard (static web page at /admin)
+backend/   REST API (Vercel serverless), PostgreSQL migrations, public website (public/) and admin dashboard (public/admin)
 docs/      Test plan and release checklist
 .github/   CI (tests) and APK build workflows
 ```
@@ -57,28 +57,42 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080
 
 Test data: use throw-away accounts/listings; never copy production listings into development.
 
-## Deploying the backend
+## Hosting (Vercel + Neon + Vercel Blob)
 
-See `backend/.env.example` for all settings. `Dockerfile` builds a production image.
+| Piece | Service |
+|---|---|
+| Website, REST API (`/api/v1/*`), admin dashboard (`/admin/`) | Vercel project `found-and-lost` (root directory `backend`, API runs as one serverless function: `backend/api/index.ts`) |
+| PostgreSQL | Neon (use the **pooled** `DATABASE_URL`) |
+| Item photos | Vercel Blob (public store; the write token lives only in server env vars) |
+
+Environment variables (Vercel → Project → Settings → Environment Variables):
+
+| Name | Source |
+|---|---|
+| `DATABASE_URL` | added automatically when the Neon integration is connected to the project |
+| `BLOB_READ_WRITE_TOKEN` | added automatically when a Blob store is connected to the project |
+| `JWT_SECRET` | 32+ random characters (already set as a sensitive variable) |
+| `TRUST_PROXY=1` | set |
+
+Photos are uploaded to the API (multipart, max 4 MB because of Vercel Hobby's 4.5 MB request limit; the apps downscale first), validated and re-encoded with `sharp` (EXIF stripped), then stored with `@vercel/blob` using the server-side token. Blob URLs are stored in PostgreSQL and the images are deleted from Blob when a listing is deleted or its photo is replaced.
+
+Deployments: pushing to the repository's production branch deploys automatically (Vercel Git integration). Database changes go through `.github/workflows/migrate-db.yml` (backup → verify → encrypt → migrate → seed); it needs the repository secrets `DATABASE_URL_UNPOOLED` and `BACKUP_PASSPHRASE`. Backups are encrypted because this repository is public.
+
+First-time database setup and admin account (run once, locally or from a trusted machine, with the **unpooled** connection string):
 
 ```bash
-npm run build
-npm run migrate:prod          # takes a pg_dump backup into ./backups first, aborts if the backup fails
-npm run seed:locations:prod   # idempotent
-ADMIN_EMAIL=… ADMIN_PASSWORD=… npm run create-admin:prod
-npm start
+cd backend && npm ci && npm run build
+DATABASE_URL=… npm run migrate:prod            # backs up with pg_dump first when the DB is not empty
+DATABASE_URL=… npm run seed:locations:prod
+DATABASE_URL=… ADMIN_EMAIL=… ADMIN_PASSWORD='12+ chars' npm run create-admin:prod
 ```
-
-* Put it behind HTTPS (reverse proxy / platform). Set `TRUST_PROXY`, `PUBLIC_BASE_URL`, a 32+ char `JWT_SECRET`.
-* Images: `STORAGE_DRIVER=s3` for S3 / Cloudflare R2 / MinIO (bucket should be publicly readable or fronted by a CDN, via `S3_PUBLIC_BASE_URL`). `local` writes to `UPLOAD_DIR` and suits a single server only.
-* `pg_dump` must be installed where `migrate:prod` runs (the Docker image includes it).
 
 ## Releasing the Android APK (GitHub Actions)
 
 1. Create an upload keystore once and keep it safe (losing it means you cannot update the app):
    `keytool -genkeypair -v -keystore upload-keystore.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`
 2. Repository **Secrets**: `ANDROID_KEYSTORE_BASE64` (`base64 -w0 upload-keystore.jks`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
-3. Repository **Variable**: `API_BASE_URL` = `https://your-api-host`.
+3. (Optional) Repository **Variable** `API_BASE_URL`; the default is the production Vercel URL.
 4. Push a tag `v1.0.0` (or run *Build APK* manually). The workflow tests, builds, verifies the signature, checks that **no location permission** is present, and uploads `app-release.apk` (also attached to the GitHub release for tags).
 5. Complete `docs/TESTING.md` on a real device before announcing the release.
 
