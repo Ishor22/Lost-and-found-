@@ -1,0 +1,17 @@
+node_modules/
+dist/
+backups/
+uploads/
+.test-uploads/
+.env
+*.jks
+*.keystore
+key.properties
+# Flutter
+app/.dart_tool/
+app/build/
+app/.flutter-plugins*
+app/.packages
+app/android/.gradle/
+app/android/local.properties
+app/android/app/release/
