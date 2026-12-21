@@ -1,8 +1,9 @@
 name: Migrate production database
 
 # Runs automatically when migrations change on the production branch (and can be run manually).
-# 1) pg_dump backup (kept 30 days as a private workflow artifact), 2) verify the dump, 3) apply migrations,
-# 4) idempotent location seed. Needs repository secret DATABASE_URL_UNPOOLED (Neon direct connection string).
+# 1) pg_dump backup, 2) verify the dump, 3) ENCRYPT it (this repo is public: artifacts are downloadable by any
+# signed-in GitHub user, so a plain dump must never be uploaded), 4) apply migrations, 5) idempotent location seed.
+# Needs repository secrets DATABASE_URL_UNPOOLED (Neon direct connection string) and BACKUP_PASSPHRASE.
 on:
   push:
     branches: [main]
@@ -22,20 +23,29 @@ jobs:
       NODE_ENV: production
       JWT_SECRET: not-used-by-migrations-but-required-by-config-xxxxxxxx
     steps:
-      - name: Check secret
-        run: '[ -n "$DATABASE_URL" ] || { echo "::error::Repository secret DATABASE_URL_UNPOOLED is missing"; exit 1; }'
+      - name: Check secrets
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          [ -n "$DATABASE_URL" ] || { echo "::error::Repository secret DATABASE_URL_UNPOOLED is missing"; exit 1; }
+          [ -n "$BACKUP_PASSPHRASE" ] || { echo "::error::Repository secret BACKUP_PASSPHRASE is missing"; exit 1; }
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm, cache-dependency-path: backend/package-lock.json }
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-16 || sudo apt-get install -y -qq postgresql-client
       - run: npm ci && npm run build
-      - name: Backup before migrating
+      - name: Backup before migrating (verified, then encrypted)
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           mkdir -p backups
-          pg_dump --format=custom --file "backups/pre-migrate-$(date -u +%Y%m%dT%H%M%SZ).dump" "$DATABASE_URL"
-          for f in backups/*.dump; do pg_restore --list "$f" > /dev/null && echo "verified $f ($(du -h "$f" | cut -f1))"; done
+          F="backups/pre-migrate-$(date -u +%Y%m%dT%H%M%SZ).dump"
+          pg_dump --format=custom --file "$F" "$DATABASE_URL"
+          pg_restore --list "$F" > /dev/null && echo "verified dump ($(du -h "$F" | cut -f1))"
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" --symmetric --cipher-algo AES256 -o "$F.gpg" "$F"
+          rm -f "$F"
       - uses: actions/upload-artifact@v4
-        with: { name: db-backup, path: backend/backups/, retention-days: 30 }
+        with: { name: db-backup-encrypted, path: 'backend/backups/*.gpg', retention-days: 30 }
       - name: Apply migrations (backup already taken above)
         run: SKIP_BACKUP=1 npm run migrate:prod
       - run: npm run seed:locations:prod
