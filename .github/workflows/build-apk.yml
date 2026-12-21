@@ -18,6 +18,8 @@ jobs:
   debug-apk:
     if: github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -29,10 +31,31 @@ jobs:
         run: |
           flutter pub get
           flutter build apk --debug --dart-define=API_BASE_URL=${{ vars.API_BASE_URL || 'https://found-and-lost-red.vercel.app' }}
+      - name: Verify APK (package id, no location permission)
+        run: |
+          APK=app/build/app/outputs/flutter-apk/app-debug.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/aapt" dump badging "$APK" | grep -E "^package:|application-label:"
+          "$BT/aapt" dump badging "$APK" | grep -q "package: name='np.foundlost.found_and_lost'" || { echo "::error::Unexpected package id"; exit 1; }
+          "$BT/aapt" dump permissions "$APK"
+          if "$BT/aapt" dump permissions "$APK" | grep -Ei "LOCATION"; then echo "::error::Location permission found"; exit 1; fi
+          "$BT/apksigner" verify --verbose "$APK" | head -3
+          ls -lh "$APK"
       - uses: actions/upload-artifact@v4
         with:
           name: found-and-lost-debug-apk
           path: app/build/app/outputs/flutter-apk/app-debug.apk
+      # Direct download for testers: a clearly-labelled DEBUG pre-release, refreshed on each push to the default branch.
+      - name: Publish debug test build
+        if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: debug-latest
+          name: Debug test build (not a signed release)
+          body: "Automatically built from the latest default-branch commit (${{ github.sha }}). Debug-signed, for testing only. Signed release builds are attached to v* tags."
+          prerelease: true
+          target_commitish: ${{ github.sha }}
+          files: app/build/app/outputs/flutter-apk/app-debug.apk
 
   release-apk:
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
