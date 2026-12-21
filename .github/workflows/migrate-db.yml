@@ -1,0 +1,41 @@
+name: Migrate production database
+
+# Runs automatically when migrations change on the production branch (and can be run manually).
+# 1) pg_dump backup (kept 30 days as a private workflow artifact), 2) verify the dump, 3) apply migrations,
+# 4) idempotent location seed. Needs repository secret DATABASE_URL_UNPOOLED (Neon direct connection string).
+on:
+  push:
+    branches: [main]
+    paths: ['backend/migrations/**', 'backend/src/locationData.ts', 'backend/src/seedLocations.ts']
+  workflow_dispatch:
+
+concurrency: migrate-production
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL_UNPOOLED }}
+      NODE_ENV: production
+      JWT_SECRET: not-used-by-migrations-but-required-by-config-xxxxxxxx
+    steps:
+      - name: Check secret
+        run: '[ -n "$DATABASE_URL" ] || { echo "::error::Repository secret DATABASE_URL_UNPOOLED is missing"; exit 1; }'
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: backend/package-lock.json }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-16 || sudo apt-get install -y -qq postgresql-client
+      - run: npm ci && npm run build
+      - name: Backup before migrating
+        run: |
+          mkdir -p backups
+          pg_dump --format=custom --file "backups/pre-migrate-$(date -u +%Y%m%dT%H%M%SZ).dump" "$DATABASE_URL"
+          for f in backups/*.dump; do pg_restore --list "$f" > /dev/null && echo "verified $f ($(du -h "$f" | cut -f1))"; done
+      - uses: actions/upload-artifact@v4
+        with: { name: db-backup, path: backend/backups/, retention-days: 30 }
+      - name: Apply migrations (backup already taken above)
+        run: SKIP_BACKUP=1 npm run migrate:prod
+      - run: npm run seed:locations:prod
