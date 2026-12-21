@@ -1,4 +1,5 @@
 const isProd = process.env.NODE_ENV === 'production';
+export const isServerless = !!process.env.VERCEL;
 
 function required(name: string, devDefault?: string): string {
   const v = process.env[name] ?? (isProd ? undefined : devDefault);
@@ -14,14 +15,11 @@ export const config = {
   accessTokenTtlSec: 30 * 60,
   refreshTokenTtlDays: 30,
   publicBaseUrl: process.env.PUBLIC_BASE_URL ?? `http://localhost:${process.env.PORT ?? 8080}`,
-  maxImageBytes: 5 * 1024 * 1024,
+  // Vercel Hobby request bodies are limited to 4.5 MB, so uploads are capped just below that.
+  maxImageBytes: 4 * 1024 * 1024,
   storage: {
-    driver: (process.env.STORAGE_DRIVER ?? 'local') as 'local' | 's3',
+    driver: (process.env.BLOB_READ_WRITE_TOKEN ? 'blob' : 'local') as 'blob' | 'local',
     localDir: process.env.UPLOAD_DIR ?? 'uploads',
-    s3Bucket: process.env.S3_BUCKET,
-    s3Region: process.env.S3_REGION ?? 'auto',
-    s3Endpoint: process.env.S3_ENDPOINT, // e.g. Cloudflare R2 / MinIO
-    s3PublicBaseUrl: process.env.S3_PUBLIC_BASE_URL, // CDN or bucket public URL
   },
   nearbyKm: 5,
 };

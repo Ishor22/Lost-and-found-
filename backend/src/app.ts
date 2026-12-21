@@ -16,7 +16,14 @@ export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', Number(process.env.TRUST_PROXY ?? 1)); // correct client IPs for rate limiting behind a proxy
-  app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } })); // images are loaded by the app/dashboard
+  app.use(helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    contentSecurityPolicy: { directives: {
+      defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", 'data:', 'blob:', 'https://*.public.blob.vercel-storage.com'], connectSrc: ["'self'"],
+      frameAncestors: ["'none'"], objectSrc: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"],
+    } },
+  }));
   app.use(cors());
   app.use(express.json({ limit: '50kb' }));
 
@@ -33,8 +40,9 @@ export function createApp() {
   app.use('/api/v1', api);
 
   if (localUploadDir) app.use('/uploads', express.static(localUploadDir, { maxAge: '365d', immutable: true, index: false }));
-  // Admin dashboard is a separate static page (own URL, not part of the app navigation).
-  app.use('/admin', express.static(path.resolve(__dirname, '..', 'admin'), { index: 'index.html' }));
+  // Website + admin dashboard. On Vercel these are served by the CDN straight from public/;
+  // this keeps local development and tests identical.
+  app.use(express.static(path.resolve(__dirname, '..', 'public'), { index: 'index.html' }));
 
   app.use((_req, res) => { res.status(404).json({ error: 'Not found' }); });
   app.use(errorHandler);

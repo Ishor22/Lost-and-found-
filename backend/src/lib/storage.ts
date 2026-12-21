@@ -1,12 +1,18 @@
 import fs from 'fs/promises';
 import path from 'path';
-import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import { del, put } from '@vercel/blob';
 import { config } from '../config';
 
+/**
+ * Image storage. Production uses Vercel Blob (server-side token only, never sent to clients);
+ * local development and tests fall back to a folder on disk.
+ * DB columns hold the public URL (Blob) or a relative key (local); url() resolves either.
+ */
 export interface Storage {
-  put(key: string, data: Buffer, contentType: string): Promise<void>;
-  remove(key: string): Promise<void>;
-  url(key: string): string;
+  /** Stores bytes; returns the value to persist in the database. */
+  put(key: string, data: Buffer, contentType: string): Promise<string>;
+  remove(keyOrUrl: string): Promise<void>;
+  url(keyOrUrl: string): string;
 }
 
 class LocalStorage implements Storage {
@@ -15,30 +21,21 @@ class LocalStorage implements Storage {
     const p = path.join(this.root, key);
     await fs.mkdir(path.dirname(p), { recursive: true });
     await fs.writeFile(p, data);
+    return key;
   }
   async remove(key: string) { await fs.rm(path.join(this.root, key), { force: true }); }
-  url(key: string) { return `${config.publicBaseUrl}/uploads/${key}`; }
+  url(key: string) { return /^https?:\/\//.test(key) ? key : `${config.publicBaseUrl}/uploads/${key}`; }
   get dir() { return this.root; }
 }
 
-class S3Storage implements Storage {
-  private s3 = new S3Client({
-    region: config.storage.s3Region,
-    endpoint: config.storage.s3Endpoint,
-    forcePathStyle: !!config.storage.s3Endpoint,
-  });
+class BlobStorage implements Storage {
   async put(key: string, data: Buffer, contentType: string) {
-    await this.s3.send(new PutObjectCommand({
-      Bucket: config.storage.s3Bucket!, Key: key, Body: data, ContentType: contentType,
-      CacheControl: 'public, max-age=31536000, immutable',
-    }));
+    const r = await put(key, data, { access: 'public', contentType, addRandomSuffix: true, cacheControlMaxAge: 31536000 });
+    return r.url;
   }
-  async remove(key: string) { await this.s3.send(new DeleteObjectCommand({ Bucket: config.storage.s3Bucket!, Key: key })); }
-  url(key: string) {
-    const base = config.storage.s3PublicBaseUrl ?? `https://${config.storage.s3Bucket}.s3.${config.storage.s3Region}.amazonaws.com`;
-    return `${base.replace(/\/$/, '')}/${key}`;
-  }
+  async remove(url: string) { if (/^https?:\/\//.test(url)) await del(url); }
+  url(url: string) { return url; }
 }
 
-export const storage: Storage = config.storage.driver === 's3' ? new S3Storage() : new LocalStorage();
+export const storage: Storage = config.storage.driver === 'blob' ? new BlobStorage() : new LocalStorage();
 export const localUploadDir = storage instanceof LocalStorage ? storage.dir : null;

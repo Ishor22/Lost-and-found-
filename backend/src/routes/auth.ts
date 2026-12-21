@@ -5,13 +5,14 @@ import { z } from 'zod';
 import { rateLimit } from 'express-rate-limit';
 import { config } from '../config';
 import { query } from '../db';
+import { PgRateLimitStore } from '../lib/rateLimitStore';
 import { HttpError, requireAuth, signAccessToken, wrap } from '../lib/http';
 
 export const authRouter = Router();
 const BCRYPT_COST = Number(process.env.BCRYPT_COST ?? 12);
 const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 
-const authLimiter = rateLimit({ windowMs: 15 * 60_000, limit: Number(process.env.AUTH_RATE_LIMIT ?? 30), standardHeaders: true, legacyHeaders: false,
+const authLimiter = rateLimit({ windowMs: 15 * 60_000, limit: Number(process.env.AUTH_RATE_LIMIT ?? 30), standardHeaders: true, legacyHeaders: false, store: new PgRateLimitStore('auth'),
   message: { error: 'Too many attempts. Please try again later.', code: 'rate_limited' } });
 
 export const phoneSchema = z.string().trim().regex(/^\+?[0-9][0-9\s-]{6,16}$/, 'Enter a valid phone number');
@@ -86,4 +87,13 @@ authRouter.patch('/me', requireAuth, wrap(async (req, res) => {
     `UPDATE users SET display_name = COALESCE($2, display_name), phone = CASE WHEN $3::boolean THEN $4 ELSE phone END WHERE id = $1 RETURNING *`,
     [req.user!.id, b.displayName ?? null, b.phone !== undefined, b.phone ?? null]);
   res.json({ user: userView(u) });
+}));
+
+authRouter.post('/change-password', requireAuth, authLimiter, wrap(async (req, res) => {
+  const b = z.object({ currentPassword: z.string().max(128), newPassword: z.string().min(8).max(128) }).parse(req.body);
+  const [u] = await query('SELECT password_hash FROM users WHERE id = $1', [req.user!.id]);
+  if (!(await bcrypt.compare(b.currentPassword, u.password_hash))) throw new HttpError(400, 'Current password is incorrect', 'bad_credentials');
+  await query('UPDATE users SET password_hash = $2 WHERE id = $1', [req.user!.id, await bcrypt.hash(b.newPassword, BCRYPT_COST)]);
+  await query('UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [req.user!.id]); // sign out other sessions
+  res.json({ ...(await issueTokens(req.user!.id)) });
 }));

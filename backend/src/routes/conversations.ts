@@ -3,6 +3,7 @@ import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { query } from '../db';
 import { HttpError, requireAuth, wrap } from '../lib/http';
+import { PgRateLimitStore } from '../lib/rateLimitStore';
 import { notify } from '../lib/notify';
 
 export const conversationsRouter = Router();
@@ -10,7 +11,7 @@ export const listingMessagesRouter = Router({ mergeParams: true });
 
 const msgLimiter = rateLimit({
   windowMs: 60_000, limit: Number(process.env.MESSAGE_RATE_LIMIT ?? 20), standardHeaders: true, legacyHeaders: false,
-  keyGenerator: (req) => req.user?.id ?? 'anon', validate: { keyGeneratorIpFallback: false },
+  keyGenerator: (req) => req.user?.id ?? 'anon', store: new PgRateLimitStore('msg'), validate: { keyGeneratorIpFallback: false },
   message: { error: 'You are sending messages too quickly.', code: 'rate_limited' },
 });
 const bodySchema = z.object({ body: z.string().trim().min(1, 'Message is empty').max(1000) });

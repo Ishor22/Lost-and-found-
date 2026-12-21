@@ -25,3 +25,7 @@ td .actions { display:flex; gap:6px; flex-wrap:wrap; }
 .toolbar { display:flex; gap:8px; margin-bottom:12px; } .toolbar input, .toolbar select { margin:0; width:auto; min-width:180px; }
 .error { color:var(--danger); min-height:1.2em; }
 .empty { color:var(--muted); padding:24px; text-align:center; }
+/* Mobile: let wide tables scroll sideways instead of breaking the layout */
+#content { overflow-x: auto; }
+table { min-width: 560px; }
+@media (max-width: 640px) { main { padding: 12px; } header { gap: 8px; padding: 8px 12px; } .toolbar { flex-wrap: wrap; } .toolbar input, .toolbar select { min-width: 0; flex: 1; } }

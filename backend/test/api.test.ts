@@ -67,7 +67,7 @@ describe('browsing and posting', () => {
     expect(img.status).toBe(200);
     expect(img.headers['content-type']).toContain('image/webp');
     expect((await post(u, { title: 'Fake image' }, Buffer.from('<?php echo 1; ?>'))).status).toBe(400);
-    expect((await post(u, { title: 'Huge image' }, Buffer.alloc(6 * 1024 * 1024, 1))).status).toBe(413);
+    expect((await post(u, { title: 'Huge image' }, Buffer.alloc(5 * 1024 * 1024, 1))).status).toBe(413);
   });
 });
 
@@ -276,7 +276,7 @@ describe('admin and moderation', () => {
   it('serves the admin dashboard page separately from the API', async () => {
     const r = await api().get('/admin/');
     expect(r.status).toBe(200);
-    expect(r.text).toContain('Found &amp; Lost');
+    expect(r.text).toContain('Admin');
   });
 });
 

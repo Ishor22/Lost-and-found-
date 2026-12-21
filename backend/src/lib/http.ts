@@ -58,7 +58,7 @@ export function errorHandler(err: any, _req: Request, res: Response, _next: Next
   if (err instanceof ZodError) {
     return res.status(400).json({ error: err.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; '), code: 'validation' });
   }
-  if (err?.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'Image is too large (max 5 MB)', code: 'image_too_large' });
+  if (err?.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'Image is too large (max 4 MB)', code: 'image_too_large' });
   if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON', code: 'validation' });
   console.error(err);
   res.status(500).json({ error: 'Something went wrong', code: 'internal' });

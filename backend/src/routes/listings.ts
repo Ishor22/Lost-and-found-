@@ -8,6 +8,7 @@ import { HttpError, optionalAuth, requireAuth, wrap } from '../lib/http';
 import { deleteImages, processAndStoreImage } from '../lib/images';
 import { resolveLocation } from '../lib/locations';
 import { CATEGORIES, LISTING_JOINS, LISTING_SELECT, listingView } from '../lib/listingView';
+import { PgRateLimitStore } from '../lib/rateLimitStore';
 import { findAndNotifyMatches } from '../lib/matching';
 import { notify } from '../lib/notify';
 import { phoneSchema } from './auth';
@@ -17,7 +18,7 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: con
 
 const postLimiter = rateLimit({
   windowMs: 60 * 60_000, limit: Number(process.env.POST_RATE_LIMIT ?? 10), standardHeaders: true, legacyHeaders: false,
-  keyGenerator: (req) => req.user?.id ?? 'anon',
+  keyGenerator: (req) => req.user?.id ?? 'anon', store: new PgRateLimitStore('post'),
   message: { error: 'You are posting too quickly. Please try again later.', code: 'rate_limited' },
   validate: { keyGeneratorIpFallback: false },
 });
@@ -278,17 +279,20 @@ listingsRouter.delete('/:id', requireAuth, wrap(async (req, res) => {
   if (!z.string().uuid().safeParse(id).success) throw new HttpError(404, 'Listing not found');
   const isAdmin = req.user!.role === 'admin';
   const rows = await query(
-    `UPDATE listings SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL AND ($2::boolean OR owner_id = $3) RETURNING id`,
+    `UPDATE listings SET deleted_at = now(), image_key = NULL, thumb_key = NULL WHERE id = $1 AND deleted_at IS NULL AND ($2::boolean OR owner_id = $3)
+     RETURNING id, (SELECT image_key FROM listings WHERE id = $1) AS old_image, (SELECT thumb_key FROM listings WHERE id = $1) AS old_thumb`,
     [id, isAdmin, req.user!.id]);
   if (!rows.length) {
     const exists = await query('SELECT 1 FROM listings WHERE id=$1 AND deleted_at IS NULL', [id]);
     throw exists.length ? new HttpError(403, 'You can only delete your own listings', 'forbidden') : new HttpError(404, 'Listing not found');
   }
+  // Only reached after the ownership-checked UPDATE succeeded.
+  await deleteImages([rows[0].old_image, rows[0].old_thumb]);
   res.status(204).end();
 }));
 
 // ---- Report a listing -----------------------------------------------------
-listingsRouter.post('/:id/report', requireAuth, rateLimit({ windowMs: 60 * 60_000, limit: 20, keyGenerator: (r) => r.user?.id ?? 'anon', validate: { keyGeneratorIpFallback: false } }),
+listingsRouter.post('/:id/report', requireAuth, rateLimit({ windowMs: 60 * 60_000, limit: 20, store: new PgRateLimitStore('report'), keyGenerator: (r) => r.user?.id ?? 'anon', validate: { keyGeneratorIpFallback: false } }),
   wrap(async (req, res) => {
     const { reason } = z.object({ reason: z.string().trim().min(3).max(500) }).parse(req.body);
     const l = await fetchListing(String(req.params.id), req);

@@ -21,11 +21,13 @@ export async function processAndStoreImage(buf: Buffer): Promise<{ imageKey: str
   const thumb = await sharp(buf).rotate().resize({ width: 240, height: 240, fit: 'cover' }).webp({ quality: 70 }).toBuffer();
   const imageKey = `listings/${id}.webp`;
   const thumbKey = `listings/${id}_t.webp`;
-  await storage.put(imageKey, full, 'image/webp');
-  await storage.put(thumbKey, thumb, 'image/webp');
-  return { imageKey, thumbKey };
+  const [fullRef, thumbRef] = await Promise.all([
+    storage.put(imageKey, full, 'image/webp'),
+    storage.put(thumbKey, thumb, 'image/webp'),
+  ]);
+  return { imageKey: fullRef, thumbKey: thumbRef };
 }
 
 export async function deleteImages(keys: Array<string | null | undefined>) {
-  for (const k of keys) if (k) await storage.remove(k).catch(() => undefined);
+  for (const k of keys) if (k) await storage.remove(k).catch((e) => console.error('image cleanup failed', e));
 }
