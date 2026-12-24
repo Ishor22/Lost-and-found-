@@ -56,12 +56,28 @@ class Listing {
 
   bool get isLost => type == 'lost';
 
-  /// Approximate distance text, or null when it cannot be calculated (never invented).
+  /// Approximate distance such as "2 km", or null when it cannot be calculated (never invented).
   String? get distanceText {
     final d = distanceKm;
     if (d == null) return null;
-    if (d < 1) return '< 1 km away';
-    return '≈ ${d < 10 ? d.toStringAsFixed(1) : d.round()} km away';
+    return d < 1 ? '< 1 km' : '${d.round()} km';
+  }
+
+  /// "New Baneshwor, Kathmandu" / "Pokhara, Kaski" / "Lalitpur", for cards.
+  String? get shortLocation => _join([place ?? customPlace ?? _shortMunicipality, district]) ?? province ?? locationLabel;
+
+  /// Like [shortLocation] but also keeps the poster's own description of the spot.
+  String? get detailLocation => _join([customPlace, place ?? _shortMunicipality, district]) ?? province ?? locationLabel;
+
+  String? get _shortMunicipality =>
+      municipality?.replaceFirst(RegExp(r' (Sub-Metropolitan City|Metropolitan City|Rural Municipality|Municipality)$'), '');
+
+  static String? _join(List<String?> parts) {
+    final unique = <String>[];
+    for (final p in parts) {
+      if (p != null && p.isNotEmpty && !unique.any((u) => u.toLowerCase() == p.toLowerCase())) unique.add(p);
+    }
+    return unique.isEmpty ? null : unique.join(', ');
   }
 
   factory Listing.fromJson(Map<String, dynamic> j) {

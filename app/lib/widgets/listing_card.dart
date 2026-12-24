@@ -1,18 +1,20 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import '../models.dart';
-import '../utils.dart';
+import '../theme.dart';
 
-/// Compact card: small photo on the left, details on the right.
+/// Compact card: small square photo on the left, name, location and description on the right.
+/// Found and lost items use exactly the same card.
 class ListingCard extends StatelessWidget {
   const ListingCard({super.key, required this.listing, required this.onTap, this.showStatus = false});
   final Listing listing;
   final VoidCallback onTap;
   final bool showStatus;
 
+  static const photoSize = 96.0;
+
   @override
   Widget build(BuildContext context) {
-    final t = Theme.of(context);
     final l = listing;
     final distance = l.distanceText;
     return Card(
@@ -20,53 +22,38 @@ class ListingCard extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(10),
+          padding: const EdgeInsets.all(8),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: SizedBox(
-                width: 76,
-                height: 76,
-                child: l.thumbUrl == null
-                    ? ColoredBox(color: t.colorScheme.surfaceContainerHighest, child: Icon(Icons.image_outlined, color: t.colorScheme.outline))
-                    : CachedNetworkImage(
-                        imageUrl: l.thumbUrl!,
-                        fit: BoxFit.cover,
-                        memCacheWidth: 240,
-                        placeholder: (_, _) => ColoredBox(color: t.colorScheme.surfaceContainerHighest),
-                        errorWidget: (_, _, _) => ColoredBox(color: t.colorScheme.surfaceContainerHighest, child: Icon(Icons.broken_image_outlined, color: t.colorScheme.outline)),
-                      ),
-              ),
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox.square(dimension: photoSize, child: _photo(l)),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 16),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(l.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 2),
                 Row(children: [
-                  Icon(Icons.place_outlined, size: 14, color: t.colorScheme.outline),
-                  const SizedBox(width: 3),
                   Expanded(
-                    child: Text(l.locationLabel ?? 'Location not specified',
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall?.copyWith(color: t.colorScheme.onSurfaceVariant)),
+                    child: Text(l.title,
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 18, height: 1.3, fontWeight: FontWeight.w700, color: AppColors.text)),
+                  ),
+                  if (showStatus && l.status != 'active') _pill(l.status, AppColors.placeholder, AppColors.textMuted),
+                  if (distance != null) _pill(distance, AppColors.badge, AppColors.greenDark),
+                ]),
+                const SizedBox(height: 4),
+                Row(children: [
+                  const Icon(Icons.location_on, size: 18, color: AppColors.green),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(l.shortLocation ?? 'Location not specified',
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, color: AppColors.text)),
                   ),
                 ]),
                 if (l.description.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(l.description, maxLines: 2, overflow: TextOverflow.ellipsis, style: t.textTheme.bodySmall),
+                  const SizedBox(height: 4),
+                  Text(l.description,
+                      maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, height: 1.35, color: AppColors.textMuted)),
                 ],
-                const SizedBox(height: 4),
-                Row(children: [
-                  if (distance != null)
-                    Text(distance, style: t.textTheme.labelSmall?.copyWith(color: t.colorScheme.primary, fontWeight: FontWeight.w700)),
-                  const Spacer(),
-                  if (showStatus && l.status != 'active')
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: Chip(label: Text(l.status), visualDensity: VisualDensity.compact, padding: EdgeInsets.zero, labelStyle: t.textTheme.labelSmall),
-                    ),
-                  Text(timeAgo(l.createdAt), style: t.textTheme.labelSmall?.copyWith(color: t.colorScheme.outline)),
-                ]),
               ]),
             ),
           ]),
@@ -74,4 +61,23 @@ class ListingCard extends StatelessWidget {
       ),
     );
   }
+
+  Widget _photo(Listing l) {
+    Widget empty(IconData icon) => ColoredBox(color: AppColors.placeholder, child: Icon(icon, color: const Color(0xFF9AA69E)));
+    if (l.thumbUrl == null) return empty(Icons.image_outlined);
+    return CachedNetworkImage(
+      imageUrl: l.thumbUrl!,
+      fit: BoxFit.cover,
+      memCacheWidth: 300,
+      placeholder: (_, _) => const ColoredBox(color: AppColors.placeholder),
+      errorWidget: (_, _, _) => empty(Icons.broken_image_outlined),
+    );
+  }
+
+  Widget _pill(String text, Color background, Color foreground) => Container(
+        margin: const EdgeInsets.only(left: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: ShapeDecoration(color: background, shape: const StadiumBorder()),
+        child: Text(text, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: foreground)),
+      );
 }

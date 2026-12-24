@@ -7,6 +7,7 @@ import 'package:found_and_lost/screens/home_shell.dart';
 import 'package:found_and_lost/state/auth_state.dart';
 import 'package:found_and_lost/state/browse_state.dart';
 import 'package:found_and_lost/state/notifications_state.dart';
+import 'package:found_and_lost/theme.dart';
 import 'package:found_and_lost/widgets/listing_card.dart';
 
 Map<String, dynamic> json({String? thumb, double? km, String? label = 'Thamel, Kathmandu', String desc = 'Black leather, two cards inside'}) => {
@@ -16,18 +17,30 @@ Map<String, dynamic> json({String? thumb, double? km, String? label = 'Thamel, K
     };
 
 class FakeApi extends ApiClient {
+  final types = <String?>[];
   @override
-  Future<ListingPage> listings({String? type, String? q, String? category, int? from, bool mine = false, String? status, int page = 1}) async =>
-      ListingPage([Listing.fromJson(json(km: 1.4))], 1);
+  Future<ListingPage> listings({String? type, String? q, String? category, int? from, bool mine = false, String? status, int page = 1}) async {
+    types.add(type);
+    return ListingPage([Listing.fromJson(json(km: 1.4))], 1);
+  }
 }
 
 void main() {
   group('Listing model', () {
     test('formats approximate distance, never inventing one', () {
-      expect(Listing.fromJson(json(km: 0.4)).distanceText, '< 1 km away');
-      expect(Listing.fromJson(json(km: 4.74)).distanceText, '≈ 4.7 km away');
-      expect(Listing.fromJson(json(km: 142.6)).distanceText, '≈ 143 km away');
+      expect(Listing.fromJson(json(km: 0.4)).distanceText, '< 1 km');
+      expect(Listing.fromJson(json(km: 4.74)).distanceText, '5 km');
+      expect(Listing.fromJson(json(km: 142.6)).distanceText, '143 km');
       expect(Listing.fromJson(json()).distanceText, isNull);
+    });
+    test('builds short place names from the location parts', () {
+      Listing at(Map<String, dynamic> loc) => Listing.fromJson({...json(), 'location': loc});
+      expect(at({'place': 'New Baneshwor', 'municipality': 'Kathmandu Metropolitan City', 'district': 'Kathmandu'}).shortLocation, 'New Baneshwor, Kathmandu');
+      expect(at({'municipality': 'Pokhara Metropolitan City', 'district': 'Kaski'}).shortLocation, 'Pokhara, Kaski');
+      expect(at({'municipality': 'Lalitpur Metropolitan City', 'district': 'Lalitpur'}).shortLocation, 'Lalitpur');
+      expect(at({'customPlace': 'Behind the temple', 'district': 'Bhaktapur'}).detailLocation, 'Behind the temple, Bhaktapur');
+      expect(at({'province': 'Bagmati Province'}).shortLocation, 'Bagmati Province');
+      expect(at({}).shortLocation, isNull);
     });
     test('categories cover the spec', () {
       expect(categories.map((c) => c.label), ['Mobile phones', 'Wallets', 'Bags', 'Documents', 'Keys', 'Jewelry', 'Money', 'Vehicles', 'Pets', 'Other']);
@@ -39,7 +52,7 @@ void main() {
     expect(find.text('Black wallet'), findsOneWidget);
     expect(find.text('Thamel, Kathmandu'), findsOneWidget);
     expect(find.text('Black leather, two cards inside'), findsOneWidget);
-    expect(find.text('≈ 1.4 km away'), findsOneWidget);
+    expect(find.text('1 km'), findsOneWidget);
   });
 
   testWidgets('ListingCard without location shows no distance', (tester) async {
@@ -48,31 +61,89 @@ void main() {
     expect(find.textContaining('km'), findsNothing);
   });
 
-  testWidgets('Side menu contains only Found Item and Lost Item; lists load for anonymous users', (tester) async {
-    final api = FakeApi();
+  Future<void> pumpHome(WidgetTester tester, ApiClient api, {BrowseState? browse}) async {
     await tester.pumpWidget(MultiProvider(
       providers: [
         Provider<ApiClient>.value(value: api),
         ChangeNotifierProvider(create: (_) => AuthState(api)),
-        ChangeNotifierProvider(create: (_) => BrowseState()),
+        ChangeNotifierProvider(create: (_) => browse ?? BrowseState()),
         ChangeNotifierProvider(create: (_) => NotificationsState(api)),
       ],
-      child: const MaterialApp(home: HomeShell()),
+      child: MaterialApp(theme: appTheme(), home: const HomeShell()),
     ));
     await tester.pumpAndSettle();
+  }
+
+  testWidgets('App opens on Found Items; side menu has only Found Item and Lost Item', (tester) async {
+    await pumpHome(tester, FakeApi());
+    expect(find.text('FOUND & LOST'), findsOneWidget);
+    expect(find.text('Found Items'), findsOneWidget);
+    expect(find.text('Recently Found'), findsOneWidget);
+    expect(find.text('Search found items…'), findsOneWidget);
     expect(find.text('Black wallet'), findsOneWidget); // browsing works without an account
-    expect(find.text('Post item'), findsOneWidget);
 
-    final scaffold = tester.firstState<ScaffoldState>(find.byType(Scaffold));
-    scaffold.openDrawer();
+    tester.firstState<ScaffoldState>(find.byType(Scaffold)).openDrawer();
     await tester.pumpAndSettle();
-    final drawerTiles = find.descendant(of: find.byType(Drawer), matching: find.byType(ListTile));
-    expect(drawerTiles, findsNWidgets(2));
-    expect(find.descendant(of: find.byType(Drawer), matching: find.text('Found Item')), findsOneWidget);
-    expect(find.descendant(of: find.byType(Drawer), matching: find.text('Lost Item')), findsOneWidget);
+    Finder inDrawer(Finder f) => find.descendant(of: find.byType(Drawer), matching: f);
+    expect(inDrawer(find.byType(ListTile)), findsNWidgets(2));
+    expect(tester.widget<ListTile>(inDrawer(find.widgetWithText(ListTile, 'Found Item'))).selected, isTrue);
+    expect(tester.widget<ListTile>(inDrawer(find.widgetWithText(ListTile, 'Lost Item'))).selected, isFalse);
 
-    await tester.tap(find.descendant(of: find.byType(Drawer), matching: find.text('Lost Item')));
+    await tester.tap(inDrawer(find.text('Lost Item')));
     await tester.pumpAndSettle();
-    expect(find.text('Lost Item'), findsOneWidget); // app bar title now; drawer closed
+    expect(find.byType(Drawer), findsNothing);
+    expect(find.text('Lost Items'), findsOneWidget);
+    expect(find.text('Recently Lost'), findsOneWidget);
+    expect(find.text('Search lost items…'), findsOneWidget);
   });
+
+  testWidgets('Bottom bar switches between found and lost, requesting the matching data', (tester) async {
+    final api = FakeApi();
+    await pumpHome(tester, api);
+    await tester.tap(find.text('Lost Item'));
+    await tester.pumpAndSettle();
+    expect(find.text('Lost Items'), findsOneWidget);
+    await tester.tap(find.text('Found Item'));
+    await tester.pumpAndSettle();
+    expect(find.text('Found Items'), findsOneWidget);
+    expect(api.types, ['found', 'lost', 'found']);
+  });
+
+  testWidgets('Sort label is only "Nearby first" when an area is chosen', (tester) async {
+    await pumpHome(tester, FakeApi());
+    expect(find.text('Newest first'), findsOneWidget);
+    await tester.tap(find.text('Newest first'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose your area'), findsOneWidget);
+    expect(find.text('Wallets'), findsOneWidget); // category filter is still available
+  });
+
+  testWidgets('With an area chosen the list is sorted nearby first', (tester) async {
+    final browse = BrowseState()..location = LocationItem(id: 5, kind: 'municipality', name: 'Kathmandu');
+    await pumpHome(tester, FakeApi(), browse: browse);
+    expect(find.text('Nearby first'), findsOneWidget);
+  });
+
+  testWidgets('Posting and messages are reached from the profile icon', (tester) async {
+    await pumpHome(tester, FakeApi());
+    await tester.tap(find.byTooltip('Log in'));
+    await tester.pumpAndSettle();
+    expect(find.text('Report Found Item'), findsOneWidget);
+    await tester.ensureVisible(find.text('Report Lost Item'));
+    await tester.tap(find.text('Report Lost Item'));
+    await tester.pumpAndSettle();
+    expect(find.text('Log in or create an account to post an item.'), findsOneWidget);
+  });
+
+  for (final size in const [Size(320, 568), Size(800, 360), Size(1024, 1366)]) {
+    testWidgets('Layout does not overflow at ${size.width.round()}x${size.height.round()}', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pumpHome(tester, FakeApi(), browse: BrowseState()..location = LocationItem(id: 5, kind: 'municipality', name: 'Kathmandu'));
+      tester.firstState<ScaffoldState>(find.byType(Scaffold)).openDrawer();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

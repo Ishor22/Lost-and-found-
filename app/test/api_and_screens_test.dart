@@ -48,7 +48,7 @@ void main() {
       expect(seen.queryParameters, containsPair('type', 'lost'));
       expect(seen.queryParameters, containsPair('from', '183'));
       expect(seen.queryParameters, containsPair('category', 'wallets'));
-      expect(page.items.single.distanceText, '≈ 2.5 km away');
+      expect(page.items.single.distanceText, '3 km');
     });
 
     test('maps server errors to readable messages', () async {
@@ -75,7 +75,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Brown wallet'), findsOneWidget);
     expect(find.text('Thamel, Kathmandu'), findsOneWidget);
-    expect(find.text('≈ 2.5 km away'), findsOneWidget);
+    expect(find.text('3 km'), findsOneWidget);
   });
 
   group('detail page', () {
@@ -89,25 +89,36 @@ void main() {
       await open(tester, listingJson());
       expect(find.text('Brown wallet'), findsOneWidget);
       expect(find.text('Has a citizenship card'), findsOneWidget);
-      expect(find.text('Bagmati Province'), findsOneWidget);
-      expect(find.text('Kathmandu'), findsOneWidget);
-      expect(find.text('≈ 2.5 km away'), findsOneWidget);
-      expect(find.text('Call 9800000000'), findsOneWidget);
-      expect(find.text('Send private message'), findsOneWidget);
+      expect(find.text('Item Details'), findsOneWidget);
+      expect(find.text('Thamel, Kathmandu • ~3 km'), findsOneWidget);
+      expect(find.text('Lost: Nov 30, 2026'), findsOneWidget);
+      expect(find.text('Call'), findsOneWidget);
+      expect(find.text('Message'), findsOneWidget);
+      expect(find.byTooltip('Call the poster'), findsOneWidget);
+      expect(find.byTooltip('Message the poster'), findsOneWidget);
       expect(find.text('Manage your listing'), findsNothing);
     });
 
     testWidgets('hides the Call button when the owner keeps the number private', (tester) async {
       await open(tester, listingJson(call: false));
-      expect(find.textContaining('Call '), findsNothing);
-      expect(find.text('Send private message'), findsOneWidget);
+      expect(find.text('Call'), findsNothing);
+      expect(find.byTooltip('Call the poster'), findsNothing);
+      expect(find.text('Message'), findsOneWidget);
+    });
+
+    testWidgets('hides Message for phone-only posters and shows no distance when it is unknown', (tester) async {
+      await open(tester, listingJson(msg: false, km: null));
+      expect(find.text('Call'), findsOneWidget);
+      expect(find.text('Message'), findsNothing);
+      expect(find.text('Thamel, Kathmandu'), findsOneWidget);
+      expect(find.textContaining('km'), findsNothing);
     });
 
     testWidgets('messaging requires login: anonymous users are sent to the login screen', (tester) async {
       tall(tester);
       await open(tester, listingJson());
-      await tester.ensureVisible(find.text('Send private message'));
-      await tester.tap(find.text('Send private message'));
+      await tester.ensureVisible(find.text('Message'));
+      await tester.tap(find.text('Message'));
       await tester.pumpAndSettle();
       expect(find.text('Log in to send a private message.'), findsOneWidget);
       expect(find.text('Email'), findsOneWidget);
@@ -118,7 +129,7 @@ void main() {
       await tester.ensureVisible(find.text('Manage your listing'));
       expect(find.text('Mark as returned'), findsOneWidget);
       expect(find.text('Delete listing'), findsOneWidget);
-      expect(find.text('Send private message'), findsNothing);
+      expect(find.text('Message'), findsNothing);
     });
   });
 

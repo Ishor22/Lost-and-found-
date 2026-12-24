@@ -41,7 +41,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Notifications'),
-        actions: [if (s.unread > 0) TextButton(onPressed: s.markAllRead, child: const Text('Mark all read'))],
+        actions: [if (s.unread > 0) TextButton(style: TextButton.styleFrom(foregroundColor: Colors.white), onPressed: s.markAllRead, child: const Text('Mark all read'))],
       ),
       body: RefreshIndicator(
         onRefresh: s.refresh,

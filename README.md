@@ -11,7 +11,7 @@ docs/      Test plan and release checklist
 
 ## What it does
 
-* **Two menu entries only:** *Found Item* and *Lost Item* (identical full-screen lists). Posting, account, messages and notifications live in the app bar / floating button, not the menu.
+* **Two menu entries only:** *Found Item* and *Lost Item* (identical full-screen lists). The same two sections are in the bottom bar. Posting, messages, notifications and the user's own listings are behind the profile icon; sorting, browsing area and category filter behind the sort label.
 * **Browse without an account.** Registration/login is needed to post, edit, delete, mark returned, or send private messages.
 * **Cards:** small photo on the left; name, location, short description and approximate distance on the right. Lists page with infinite scroll.
 * **Location without GPS.** The app has no location permission at all. Users pick a browsing location (search or Province › District › Municipality › Place); the server computes the Haversine distance to each listing and sorts by priority tier (same place → nearby ≤ 5 km → same municipality → same district → other districts → not specified), then by real distance, then newest. Without a browsing location the list is newest-first. If either side lacks coordinates **no distance is shown**; the place name is shown instead.
@@ -29,7 +29,7 @@ docs/      Test plan and release checklist
 | Ownership | Enforced in the API: edit/delete/status queries include `owner_id = caller` (admin bypass is explicit). Covered by tests |
 | Phone numbers | Returned only if the owner enabled "show", or to the owner/admin |
 | Messages | Only the two participants can read a conversation (others get 404); blocked users cannot message; no email/ID of the other party is exposed |
-| Images | Decoded and re-encoded to WebP (JPEG/PNG/WebP only, ≤ 5 MB, ≤ 40 MP); EXIF/GPS metadata is stripped; thumbnail generated; random file names |
+| Images | Decoded and re-encoded to WebP (JPEG/PNG/WebP only, ≤ 4 MB, ≤ 40 MP); EXIF/GPS metadata is stripped; thumbnail generated; random file names |
 | Abuse | Rate limits on auth, posting (10/h), messages (20/min), reports; duplicate-post guard (same title in 10 min) |
 | Location | No GPS permission, no background location, no tracking. Browsing location is chosen manually and stored on the device |
 | Transport | Release APK requires `https://` (cleartext only allowed in debug builds) |
@@ -98,7 +98,7 @@ DATABASE_URL=… ADMIN_EMAIL=… ADMIN_PASSWORD='12+ chars' npm run create-admin
 
 ## Known limitations / next steps
 
-* **Notifications are in-app** (listed in the bell menu, refreshed every minute while the app is open). OS push notifications need a Firebase project (`google-services.json`) and an FCM sender hooked into `backend/src/lib/notify.ts`.
+* **Notifications are in-app** (listed under the profile icon, which shows the unread count, refreshed every minute while the app is open). OS push notifications need a Firebase project (`google-services.json`) and an FCM sender hooked into `backend/src/lib/notify.ts`.
 * The **location dataset is a starter set**: all 7 provinces and 77 districts, 59 municipalities and 43 popular places with approximate coordinates (provinces deliberately have none). Nepal has 753 local levels — add rows to `backend/src/locationData.ts` and re-run the seed (idempotent). Unlisted places can be typed as a custom place name (no distance is computed for those).
 * No email verification or password reset yet.
 * Admin accounts are created from the command line (`create-admin`), never through the app.

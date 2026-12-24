@@ -3,12 +3,19 @@ import 'package:provider/provider.dart';
 import '../api/api_client.dart';
 import '../models.dart';
 import '../state/auth_state.dart';
+import '../state/notifications_state.dart';
+import '../theme.dart';
 import '../utils.dart';
+import '../widgets/cube_icon.dart';
 import '../widgets/listing_card.dart';
 import 'auth_page.dart';
 import 'conversations_page.dart';
 import 'listing_detail_page.dart';
+import 'notifications_page.dart';
+import 'post_listing_page.dart';
 
+/// Reached from the profile icon: reporting an item, messages, notifications and the user's own listings.
+/// Pops with 'found' or 'lost' after an item was posted.
 class AccountPage extends StatefulWidget {
   const AccountPage({super.key});
   @override
@@ -34,6 +41,19 @@ class _AccountPageState extends State<AccountPage> {
     }
   }
 
+  Future<void> _post(String type) async {
+    if (!await ensureLoggedIn(context, reason: 'Log in or create an account to post an item.') || !mounted) return;
+    final posted = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => PostListingPage(type: type)));
+    if (!mounted) return;
+    posted == true ? Navigator.of(context).pop(type) : _load();
+  }
+
+  Widget _postButtons() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        FilledButton.icon(onPressed: () => _post('found'), icon: const CubeIcon(size: 22, color: Colors.white), label: const Text('Report Found Item')),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(onPressed: () => _post('lost'), icon: const Icon(Icons.search), label: const Text('Report Lost Item')),
+      ]);
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthState>();
@@ -41,10 +61,10 @@ class _AccountPageState extends State<AccountPage> {
       return Scaffold(
         appBar: AppBar(title: const Text('Account')),
         body: Center(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.account_circle_outlined, size: 64),
+              const Icon(Icons.account_circle, size: 72, color: AppColors.green),
               const SizedBox(height: 12),
               const Text('Browsing is open to everyone. Log in to post items, edit your listings and send messages.', textAlign: TextAlign.center),
               const SizedBox(height: 20),
@@ -55,12 +75,15 @@ class _AccountPageState extends State<AccountPage> {
                 },
                 child: const Text('Log in or create account'),
               ),
+              const Padding(padding: EdgeInsets.symmetric(vertical: 20), child: Divider(color: AppColors.border)),
+              _postButtons(),
             ]),
           ),
         ),
       );
     }
     final u = auth.user!;
+    final unread = context.watch<NotificationsState>().unread;
     return Scaffold(
       appBar: AppBar(title: const Text('My account')),
       body: RefreshIndicator(
@@ -71,8 +94,17 @@ class _AccountPageState extends State<AccountPage> {
             title: Text(u.displayName),
             subtitle: Text(u.email),
           ),
+          const SizedBox(height: 8),
+          _postButtons(),
+          const SizedBox(height: 8),
           ListTile(
-            leading: const Icon(Icons.chat_bubble_outline),
+            leading: const Icon(Icons.notifications_outlined, color: AppColors.green),
+            title: const Text('Notifications'),
+            trailing: unread > 0 ? Badge(label: Text('$unread')) : const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationsPage())),
+          ),
+          ListTile(
+            leading: const Icon(Icons.chat_outlined, color: AppColors.green),
             title: const Text('Messages'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ConversationsPage())),

@@ -9,12 +9,12 @@ Automated = runs in CI on every push (`backend/test`, `app/test`). Manual = must
 | 3 | Both listing types | Automated (lost/found posting, matching) | Automated |
 | 4 | Optional location fields (none / custom / recognised) | Automated | Automated |
 | 5 | Location sorting & distance (Haversine, tiers, no invented distance) | Automated `unit.test.ts`, `api.test.ts › location sorting` | Automated |
-| 6 | Image uploads (valid, fake file, > 5 MB, thumbnails, EXIF re-encode) | Automated; **also test camera + gallery on a device** | Automated + manual |
+| 6 | Image uploads (valid, fake file, > 4 MB, thumbnails, EXIF re-encode) | Automated; **also test camera + gallery on a device** | Automated + manual |
 | 7 | Listing ownership (other user 403, anonymous 401, admin allowed) | Automated | Automated |
 | 8 | Editing and deletion | Automated API; **manual** through the app UI | Both |
 | 9 | Phone & private messaging (privacy, block, report, phone-only) | Automated API; **manual**: Call button opens dialer | Both |
 | 10 | Status changes and visibility | Automated | Automated |
-| 11 | Screen sizes (small 360×640, large phone, tablet; font scale 1.3; dark mode) | **Manual** | Manual |
+| 11 | Screen sizes (small 360×640, large phone, tablet; font scale 1.3; landscape) | **Manual** | Manual |
 | 12 | Signed release APK installs and runs; no location permission | CI verifies signature + permissions; **manual install on a device** | Both |
 | 13 | Pre-production DB backup | `npm run migrate:prod` makes a `pg_dump` first — **verify the dump file restores** (`pg_restore --list`) | Manual |
 

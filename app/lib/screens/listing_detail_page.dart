@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
@@ -6,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../api/api_client.dart';
 import '../models.dart';
 import '../state/browse_state.dart';
+import '../theme.dart';
 import '../utils.dart';
 import '../widgets/listing_card.dart';
 import 'chat_page.dart';
@@ -119,76 +121,101 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
   @override
   Widget build(BuildContext context) {
     final l = _l;
+    const title = Text('Item Details');
     if (l == null) {
-      return Scaffold(appBar: AppBar(), body: Center(child: _error == null ? const CircularProgressIndicator() : Text(_error!)));
+      return Scaffold(appBar: AppBar(title: title), body: Center(child: _error == null ? const CircularProgressIndicator() : Text(_error!)));
     }
-    final t = Theme.of(context);
+    final contactable = !l.isOwner && l.status == 'active';
     return Scaffold(
-      body: CustomScrollView(slivers: [
-        SliverAppBar(
-          pinned: true,
-          expandedHeight: l.imageUrl == null ? 0 : 300,
-          actions: [
-            if (!l.isOwner) IconButton(tooltip: 'Report', icon: const Icon(Icons.flag_outlined), onPressed: () => _report(l)),
-          ],
-          flexibleSpace: l.imageUrl == null
-              ? null
-              : FlexibleSpaceBar(
-                  background: GestureDetector(
-                    onTap: () => showDialog(context: context, builder: (_) => Dialog.fullscreen(
-                      child: Stack(children: [
-                        InteractiveViewer(child: Center(child: CachedNetworkImage(imageUrl: l.imageUrl!))),
-                        Positioned(top: 8, right: 8, child: SafeArea(child: IconButton.filledTonal(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)))),
-                      ]),
-                    )),
-                    child: CachedNetworkImage(imageUrl: l.imageUrl!, fit: BoxFit.cover, placeholder: (_, _) => ColoredBox(color: t.colorScheme.surfaceContainerHighest)),
-                  ),
-                ),
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Wrap(spacing: 8, children: [
-                Chip(label: Text(l.isLost ? 'LOST' : 'FOUND'), backgroundColor: l.isLost ? t.colorScheme.errorContainer : t.colorScheme.tertiaryContainer),
-                Chip(label: Text(categoryLabel(l.category))),
-                if (l.status != 'active') Chip(label: Text(l.status.toUpperCase())),
-              ]),
-              const SizedBox(height: 8),
-              Text(l.title, style: t.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
-              if (l.removedReason != null)
-                Padding(padding: const EdgeInsets.only(top: 8), child: Text('Removed by moderator: ${l.removedReason}', style: TextStyle(color: t.colorScheme.error))),
-              const SizedBox(height: 12),
-              Text(l.description.isEmpty ? 'No description provided.' : l.description, style: t.textTheme.bodyLarge),
-              const Divider(height: 32),
-              if (l.eventDate != null) _row(Icons.event_outlined, l.isLost ? 'Date lost' : 'Date found', DateFormat.yMMMMd().format(DateTime.parse(l.eventDate!))),
-              if (l.province != null) _row(Icons.map_outlined, 'Province', l.province!),
-              if (l.district != null) _row(Icons.account_balance_outlined, 'District', l.district!),
-              if (l.municipality != null) _row(Icons.location_city, 'Municipality', l.municipality!),
-              if (l.place != null || l.customPlace != null) _row(Icons.place_outlined, 'Specific place', [l.place, l.customPlace].whereType<String>().join(' · ')),
-              if (l.locationLabel == null) _row(Icons.place_outlined, 'Location', 'Not specified'),
-              if (l.distanceText != null) _row(Icons.near_me_outlined, 'Approximate distance', l.distanceText!),
-              _row(Icons.person_outline, 'Posted by', '${l.posterName} · ${timeAgo(l.createdAt)}'),
-              const SizedBox(height: 16),
-              if (!l.isOwner && l.status == 'active') _contact(l),
-              if (!l.isOwner && l.status != 'active') Text('This item is no longer active.', style: t.textTheme.bodyMedium),
-              if (l.isOwner) _ownerPanel(l, t),
+      appBar: AppBar(
+        title: title,
+        actions: [
+          if (contactable && l.canCall) IconButton(tooltip: 'Call the poster', icon: const Icon(Icons.call), onPressed: () => _call(l)),
+          if (contactable && l.canMessage) IconButton(tooltip: 'Message the poster', icon: const Icon(Icons.chat), onPressed: () => _message(l)),
+          const SizedBox(width: 4),
+        ],
+      ),
+      body: LayoutBuilder(builder: (context, box) {
+        // Wide screens show the photo beside the details, phones in portrait show it on top.
+        if (box.maxWidth >= 600 && box.maxWidth > box.maxHeight) {
+          return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (l.imageUrl != null) SizedBox(width: box.maxWidth * 0.43, child: _photo(l)),
+            Expanded(child: SafeArea(top: false, left: l.imageUrl == null, child: SingleChildScrollView(child: _details(l)))),
+          ]);
+        }
+        return SingleChildScrollView(
+          child: SafeArea(
+            top: false,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (l.imageUrl != null) SizedBox(height: math.min(box.maxWidth * 0.8, box.maxHeight * 0.5), child: _photo(l)),
+              _details(l),
             ]),
           ),
+        );
+      }),
+    );
+  }
+
+  Widget _photo(Listing l) => Semantics(
+        button: true,
+        label: 'Photo of ${l.title}, open full screen',
+        child: GestureDetector(
+          onTap: () => showDialog(
+            context: context,
+            builder: (ctx) => Dialog.fullscreen(
+              child: Stack(children: [
+                InteractiveViewer(child: Center(child: CachedNetworkImage(imageUrl: l.imageUrl!))),
+                Positioned(top: 8, right: 8, child: SafeArea(child: IconButton.filledTonal(tooltip: 'Close', icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)))),
+              ]),
+            ),
+          ),
+          child: CachedNetworkImage(
+            imageUrl: l.imageUrl!,
+            fit: BoxFit.cover,
+            placeholder: (_, _) => const ColoredBox(color: AppColors.placeholder),
+            errorWidget: (_, _, _) => const ColoredBox(color: AppColors.placeholder, child: Icon(Icons.broken_image_outlined, size: 40)),
+          ),
         ),
+      );
+
+  Widget _details(Listing l) {
+    final t = Theme.of(context);
+    final distance = l.distanceText;
+    const small = TextStyle(fontSize: 13, color: AppColors.textMuted);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 16, 22, 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(l.title, style: const TextStyle(fontSize: 27, height: 1.2, fontWeight: FontWeight.w700, color: AppColors.text)),
+        const SizedBox(height: 12),
+        _row(Icons.location_on, [l.detailLocation ?? 'Location not specified', if (distance != null) distance.startsWith('<') ? distance : '~$distance'].join(' • ')),
+        if (l.eventDate != null) _row(Icons.calendar_month, '${l.isLost ? 'Lost' : 'Found'}: ${DateFormat.yMMMd().format(DateTime.parse(l.eventDate!))}'),
+        const SizedBox(height: 4),
+        Text(l.description.isEmpty ? 'No description provided.' : l.description, style: const TextStyle(fontSize: 16, height: 1.45, color: AppColors.textMuted)),
+        if (l.removedReason != null)
+          Padding(padding: const EdgeInsets.only(top: 8), child: Text('Removed by moderator: ${l.removedReason}', style: TextStyle(color: t.colorScheme.error))),
+        const SizedBox(height: 18),
+        if (l.isOwner) _ownerPanel(l, t) else if (l.status == 'active') _contact(l) else const Text('This item is no longer active.'),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(child: Text('${l.isLost ? 'Lost' : 'Found'} item posted by ${l.posterName} · ${timeAgo(l.createdAt)}', style: small)),
+          if (!l.isOwner)
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: AppColors.textMuted, textStyle: const TextStyle(fontSize: 13)),
+              onPressed: _busy ? null : () => _report(l),
+              child: const Text('Report'),
+            ),
+        ]),
       ]),
     );
   }
 
+  /// Only the contact options the poster allowed are shown.
   Widget _contact(Listing l) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      if (l.canCall) FilledButton.icon(onPressed: () => _call(l), icon: const Icon(Icons.call), label: Text('Call ${l.phone}')),
-      if (l.canCall && l.canMessage) const SizedBox(height: 8),
-      if (l.canMessage)
-        (l.canCall
-            ? OutlinedButton.icon(onPressed: () => _message(l), icon: const Icon(Icons.chat_bubble_outline), label: const Text('Send private message'))
-            : FilledButton.icon(onPressed: () => _message(l), icon: const Icon(Icons.chat_bubble_outline), label: const Text('Send private message'))),
-      if (!l.canCall && !l.canMessage) const Text('The poster has not made any contact option available.'),
+    if (!l.canCall && !l.canMessage) return const Text('The poster has not made any contact option available.');
+    return Row(children: [
+      if (l.canCall) Expanded(child: FilledButton.icon(onPressed: () => _call(l), icon: const Icon(Icons.call), label: const Text('Call'))),
+      if (l.canCall && l.canMessage) const SizedBox(width: 14),
+      if (l.canMessage) Expanded(child: OutlinedButton.icon(onPressed: () => _message(l), icon: const Icon(Icons.chat), label: const Text('Message'))),
     ]);
   }
 
@@ -226,13 +253,12 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
     ]);
   }
 
-  Widget _row(IconData icon, String label, String value) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
+  Widget _row(IconData icon, String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, size: 20, color: Theme.of(context).colorScheme.outline),
-          const SizedBox(width: 12),
-          SizedBox(width: 120, child: Text(label, style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant))),
-          Expanded(child: Text(value, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600))),
+          Icon(icon, size: 22, color: AppColors.green),
+          const SizedBox(width: 10),
+          Expanded(child: Text(text, style: const TextStyle(fontSize: 16, height: 1.35, color: AppColors.text))),
         ]),
       );
 }

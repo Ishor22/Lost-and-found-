@@ -1,14 +1,15 @@
+import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../state/auth_state.dart';
 import '../state/notifications_state.dart';
+import '../theme.dart';
 import '../utils.dart';
+import '../widgets/cube_icon.dart';
 import 'account_page.dart';
 import 'listing_list_page.dart';
-import 'notifications_page.dart';
-import 'post_listing_page.dart';
 
-/// The side menu has exactly two entries: Found Item and Lost Item.
+/// App frame: opens on Found Items. The side menu has exactly two entries, Found Item and Lost Item.
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
   @override
@@ -16,11 +17,9 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  int _index = 0; // 0 = Found Item, 1 = Lost Item
+  String _type = 'found';
+  int _refresh = 0; // bumped after posting so the list reloads
   bool? _wasLoggedIn;
-
-  static const _types = ['found', 'lost'];
-  static const _titles = ['Found Item', 'Lost Item'];
 
   @override
   Widget build(BuildContext context) {
@@ -35,98 +34,137 @@ class _HomeShellState extends State<HomeShell> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: Text(_titles[_index]),
+        toolbarHeight: 60,
+        centerTitle: true,
+        title: const Text('FOUND & LOST', style: TextStyle(fontSize: 22)),
+        iconTheme: const IconThemeData(color: Colors.white, size: 30),
+        actionsIconTheme: const IconThemeData(color: Colors.white, size: 34),
         actions: [
-          if (auth.loggedIn)
-            IconButton(
-              tooltip: 'Notifications',
-              icon: Badge(isLabelVisible: notifs.unread > 0, label: Text('${notifs.unread}'), child: const Icon(Icons.notifications_outlined)),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationsPage())),
-            ),
           IconButton(
             tooltip: auth.loggedIn ? 'My account' : 'Log in',
-            icon: Icon(auth.loggedIn ? Icons.account_circle : Icons.account_circle_outlined),
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AccountPage())),
+            icon: Badge(isLabelVisible: auth.loggedIn && notifs.unread > 0, label: Text('${notifs.unread}'), child: const Icon(Icons.account_circle)),
+            onPressed: _openAccount,
           ),
+          const SizedBox(width: 6),
         ],
       ),
-      drawer: Drawer(
-        child: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
-                child: Row(children: [
-                  Icon(Icons.travel_explore, size: 32, color: Theme.of(context).colorScheme.primary),
-                  const SizedBox(width: 12),
-                  Flexible(
-                    child: Text('Found & Lost',
-                        maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
-                  ),
-                ]),
-              ),
-              const Divider(height: 1),
-              _item(0, Icons.inventory_2_outlined, Icons.inventory_2, 'Found Item'),
-              _item(1, Icons.search_outlined, Icons.search, 'Lost Item'),
-            ],
-          ),
-        ),
-      ),
-      body: ListingListPage(key: ValueKey(_types[_index]), type: _types[_index]),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _post(context),
-        icon: const Icon(Icons.add),
-        label: const Text('Post item'),
-      ),
+      drawer: _drawer(context),
+      body: ListingListPage(key: ValueKey('$_type$_refresh'), type: _type),
+      bottomNavigationBar: _bottomBar(),
     );
   }
 
-  Widget _item(int i, IconData icon, IconData selectedIcon, String label) {
-    final selected = _index == i;
+  Future<void> _openAccount() async {
+    final posted = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const AccountPage()));
+    if (posted == null || !mounted) return;
+    showSnack(context, 'Your listing is live.');
+    setState(() {
+      _type = posted;
+      _refresh++;
+    });
+  }
+
+  void _select(String type) {
+    if (_type != type) setState(() => _type = type);
+  }
+
+  Widget _drawer(BuildContext context) {
+    final media = MediaQuery.of(context);
+    return Drawer(
+      width: math.min(media.size.width * 0.75, 304),
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(),
+      child: Column(children: [
+        Container(
+          width: double.infinity,
+          color: AppColors.green,
+          padding: EdgeInsets.fromLTRB(16, media.padding.top + 28, 16, 22),
+          child: const Column(children: [
+            CubeIcon(size: 68, color: Colors.white),
+            SizedBox(height: 8),
+            FittedBox(child: Text('FOUND & LOST', style: TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w700))),
+            SizedBox(height: 2),
+            Text('Find. Return. Be Helpful.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 14)),
+          ]),
+        ),
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(10, 14, 10, 14), children: [
+            _drawerItem('found', 'Found Item'),
+            const SizedBox(height: 4),
+            _drawerItem('lost', 'Lost Item'),
+          ]),
+        ),
+        const Divider(height: 1, indent: 20, endIndent: 20, color: AppColors.border),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+            child: Row(children: const [
+              Icon(Icons.favorite, color: AppColors.green, size: 22),
+              SizedBox(width: 14),
+              Expanded(child: Text('Powered by Found & Lost', style: TextStyle(fontSize: 14, color: AppColors.text))),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _drawerItem(String type, String label) {
+    final selected = _type == type;
+    final color = selected ? AppColors.green : AppColors.text;
     return ListTile(
-      leading: Icon(selected ? selectedIcon : icon),
-      title: Text(label),
+      leading: type == 'found' ? CubeIcon(size: 30, color: color, filled: selected) : Icon(Icons.search, size: 32, color: color),
+      title: Text(label, style: TextStyle(fontSize: 17, color: color, fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
+      trailing: selected ? const Icon(Icons.check, color: AppColors.green, size: 28) : null,
       selected: selected,
-      selectedTileColor: Theme.of(context).colorScheme.primaryContainer.withValues(alpha: 0.5),
+      selectedTileColor: AppColors.selected,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14),
       onTap: () {
         Navigator.of(context).pop();
-        setState(() => _index = i);
+        _select(type);
       },
     );
   }
 
-  Future<void> _post(BuildContext context) async {
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            leading: const Icon(Icons.search),
-            title: const Text('Report Lost Item'),
-            subtitle: const Text('I lost something'),
-            onTap: () => Navigator.pop(ctx, 'lost'),
+  Widget _bottomBar() {
+    return Material(
+      color: Colors.white,
+      child: DecoratedBox(
+        decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.border))),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: 56,
+            child: Row(children: [_tab('found', 'Found Item'), _tab('lost', 'Lost Item')]),
           ),
-          ListTile(
-            leading: const Icon(Icons.inventory_2_outlined),
-            title: const Text('Report Found Item'),
-            subtitle: const Text('I found something'),
-            onTap: () => Navigator.pop(ctx, 'found'),
-          ),
-        ]),
+        ),
       ),
     );
-    if (choice == null || !context.mounted) return;
-    if (!await ensureLoggedIn(context, reason: 'Log in or create an account to post an item.')) return;
-    if (!context.mounted) return;
-    final posted = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => PostListingPage(type: choice)));
-    if (posted == true && context.mounted) {
-      showSnack(context, 'Your listing is live.');
-      setState(() => _index = choice == 'found' ? 0 : 1);
-    }
+  }
+
+  Widget _tab(String type, String label) {
+    final selected = _type == type;
+    final color = selected ? AppColors.green : AppColors.textMuted;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: InkWell(
+          onTap: () => _select(type),
+          child: Center(
+            child: FittedBox(
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (type == 'found') ...[CubeIcon(size: 26, color: color, filled: selected), const SizedBox(width: 10)],
+                if (type == 'lost' && selected) ...[Icon(Icons.search, size: 28, color: color), const SizedBox(width: 8)],
+                Text(label, style: TextStyle(fontSize: 16, color: color, fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
+                if (type == 'lost') ...[const SizedBox(width: 6), Icon(Icons.arrow_forward, size: 22, color: color)],
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
