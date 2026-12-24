@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { query } from '../src/db';
 import { demoListings } from '../src/demoData';
 import { seedDemoListings } from '../src/lib/demo';
@@ -132,6 +132,18 @@ describe('production setup', () => {
     await setup(() => {});
     expect((await login()).status).toBe(200); // a later deployment does not reset it
     delete process.env.ADMIN_EMAIL; delete process.env.ADMIN_PASSWORD;
+  });
+  it('still finishes when photo storage fails, and adds the demo listings next time', async () => {
+    await wipe();
+    const { storage } = await import('../src/lib/storage');
+    const broken = vi.spyOn(storage, 'put').mockRejectedValue(new Error('private store'));
+    const log: string[] = [];
+    await setup((m) => log.push(m));
+    expect(log).toContain('Demo listings NOT added: private store');
+    expect(await query('SELECT 1 FROM listings UNION ALL SELECT 1 FROM users UNION ALL SELECT 1 FROM setup_steps')).toHaveLength(0);
+    broken.mockRestore(); log.length = 0;
+    await setup((m) => log.push(m));
+    expect(log).toContain('Demo listings added: 20');
   });
   it('refuses a migration without a backup once there is data', async () => {
     await query(`DELETE FROM schema_migrations WHERE name LIKE '003%'`);

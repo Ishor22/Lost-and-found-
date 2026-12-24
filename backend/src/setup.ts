@@ -27,7 +27,10 @@ export async function setup(log: (m: string) => void = console.log) {
   log('Database ready');
 
   if (config.isProd && config.storage.driver !== 'blob') log('Demo listings skipped: Vercel Blob is not connected yet');
-  else log(`Demo listings added: ${await seedDemoListings()}`);
+  else {
+    // Example listings must never keep the real site offline; nothing is saved on failure and the next deployment tries again.
+    try { log(`Demo listings added: ${await seedDemoListings()}`); } catch (e) { log(`Demo listings NOT added: ${(e as Error).message}`); }
+  }
 
   const [{ admins }] = await query(`SELECT count(*)::int AS admins FROM users WHERE role = 'admin'`);
   if (admins) log('Admin account exists');
