@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { query } from '../db';
 import { HttpError, requireAdmin, wrap } from '../lib/http';
 import { LISTING_JOINS, LISTING_SELECT, listingView } from '../lib/listingView';
+import { deleteAllDemoListings } from '../lib/demo';
 import { notify } from '../lib/notify';
 import { _internal, setListingStatus, updateListing } from './listings';
 
@@ -13,15 +14,17 @@ const escLike = (s: string) => s.replace(/[\\%_]/g, '\\$&');
 
 adminRouter.get('/stats', wrap(async (_req, res) => {
   const [s] = await query(`SELECT
-    (SELECT count(*)::int FROM users) AS users,
+    (SELECT count(*)::int FROM users WHERE NOT is_demo) AS users,
     (SELECT count(*)::int FROM users WHERE suspended_at IS NOT NULL) AS suspended_users,
-    (SELECT count(*)::int FROM listings WHERE deleted_at IS NULL AND type='lost') AS lost_total,
-    (SELECT count(*)::int FROM listings WHERE deleted_at IS NULL AND type='found') AS found_total,
-    (SELECT count(*)::int FROM listings WHERE deleted_at IS NULL AND status='active' AND removed_at IS NULL) AS active_listings,
-    (SELECT count(*)::int FROM listings WHERE deleted_at IS NULL AND status='returned') AS returned_listings,
-    (SELECT count(*)::int FROM listings WHERE deleted_at IS NULL AND removed_at IS NOT NULL) AS removed_listings,
+    (SELECT count(*)::int FROM listings WHERE deleted_at IS NULL AND NOT is_demo AND type='lost') AS lost_total,
+    (SELECT count(*)::int FROM listings WHERE deleted_at IS NULL AND NOT is_demo AND type='found') AS found_total,
+    (SELECT count(*)::int FROM listings WHERE deleted_at IS NULL AND NOT is_demo AND status='active' AND removed_at IS NULL) AS active_listings,
+    (SELECT count(*)::int FROM listings WHERE deleted_at IS NULL AND NOT is_demo AND status='returned') AS returned_listings,
+    (SELECT count(*)::int FROM listings WHERE deleted_at IS NULL AND NOT is_demo AND removed_at IS NOT NULL) AS removed_listings,
     (SELECT count(*)::int FROM reports WHERE status='open') AS open_reports,
-    (SELECT count(*)::int FROM listings WHERE created_at > now() - interval '7 days') AS listings_last_7_days`);
+    (SELECT count(*)::int FROM listings WHERE NOT is_demo AND created_at > now() - interval '7 days') AS listings_last_7_days,
+    (SELECT count(*)::int FROM listings WHERE deleted_at IS NULL AND is_demo AND type='found') AS demo_found,
+    (SELECT count(*)::int FROM listings WHERE deleted_at IS NULL AND is_demo AND type='lost') AS demo_lost`);
   res.json({ stats: s });
 }));
 
@@ -31,7 +34,7 @@ adminRouter.get('/users', wrap(async (req, res) => {
   const rows = await query(
     `SELECT u.id, u.email, u.display_name, u.phone, u.role, u.suspended_at, u.suspended_reason, u.created_at,
             (SELECT count(*)::int FROM listings l WHERE l.owner_id = u.id AND l.deleted_at IS NULL) AS listings
-       FROM users u WHERE $1::text IS NULL OR u.email ILIKE $1 OR u.display_name ILIKE $1
+       FROM users u WHERE NOT u.is_demo AND ($1::text IS NULL OR u.email ILIKE $1 OR u.display_name ILIKE $1)
       ORDER BY u.created_at DESC LIMIT 50 OFFSET $2`, [like, (q.page - 1) * 50]);
   res.json({ items: rows.map((u) => ({ id: u.id, email: u.email, displayName: u.display_name, phone: u.phone, role: u.role,
     suspended: !!u.suspended_at, suspendedReason: u.suspended_reason, listings: u.listings, createdAt: u.created_at })) });
@@ -53,7 +56,7 @@ adminRouter.post('/users/:id/suspend', wrap(async (req, res) => {
 adminRouter.get('/listings', wrap(async (req, res) => {
   const q = z.object({
     type: z.enum(['lost', 'found']).optional(), status: z.enum(['active', 'returned', 'closed']).optional(),
-    removed: z.enum(['true', 'false']).optional(), q: z.string().trim().max(80).optional(),
+    removed: z.enum(['true', 'false']).optional(), demo: z.enum(['true', 'false']).optional(), q: z.string().trim().max(80).optional(),
     page: z.coerce.number().int().min(1).default(1),
   }).parse(req.query);
   const like = q.q ? `%${escLike(q.q)}%` : null;
@@ -62,8 +65,9 @@ adminRouter.get('/listings', wrap(async (req, res) => {
       WHERE li.deleted_at IS NULL AND ($1::text IS NULL OR li.type=$1) AND ($2::text IS NULL OR li.status=$2)
         AND ($3::boolean IS NULL OR (li.removed_at IS NOT NULL) = $3::boolean)
         AND ($4::text IS NULL OR li.title ILIKE $4 OR u.email ILIKE $4)
+        AND ($6::boolean IS NULL OR li.is_demo = $6::boolean)
       ORDER BY li.created_at DESC LIMIT 50 OFFSET $5`,
-    [q.type ?? null, q.status ?? null, q.removed ?? null, like, (q.page - 1) * 50]);
+    [q.type ?? null, q.status ?? null, q.removed ?? null, like, (q.page - 1) * 50, q.demo ?? null]);
   res.json({ items: rows.map((r) => ({ ...listingView(r, req.user), ownerEmail: r.owner_email })) });
 }));
 
@@ -110,6 +114,11 @@ adminRouter.post('/reports/:id/resolve', wrap(async (req, res) => {
   const rows = await query(`UPDATE reports SET status=$2, admin_note=$3, resolved_at=now() WHERE id=$1 RETURNING id`, [id, b.status, b.note ?? null]);
   if (!rows.length) throw new HttpError(404, 'Report not found');
   res.json({ ok: true });
+}));
+
+// Removes every demo listing and its photos. The is_demo condition is the only selector: real listings are never touched.
+adminRouter.delete('/demo-listings', wrap(async (_req, res) => {
+  res.json({ deleted: await deleteAllDemoListings() });
 }));
 
 void _internal;

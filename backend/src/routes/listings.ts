@@ -200,6 +200,8 @@ export async function updateListing(req: Request, id: string, rawBody: unknown, 
   const isAdmin = user.role === 'admin';
   if (existing.owner_id !== user.id && !isAdmin) throw new HttpError(403, 'You can only edit your own listings', 'forbidden');
 
+  if (existing.is_demo) throw new HttpError(400, 'Demo listings cannot be edited. Delete them instead.', 'demo');
+
   const b = updateSchema.parse(rawBody);
   const pref = b.contactPreference ?? existing.contact_pref;
   const phone = b.phone !== undefined ? b.phone : existing.phone;

@@ -1,8 +1,9 @@
 /**
- * Starter Nepal location dataset.
+ * Nepal location dataset: 7 provinces, 77 districts, all 753 local levels (localLevels.ts) and well-known places.
  * Coordinates are approximate centroids (WGS84) suitable for straight-line
  * "approximate distance" only. Provinces intentionally have no coordinates.
- * Extend this file (or insert rows into `locations`) to add more municipalities/places.
+ * Extend this file (or insert rows into `locations`) to add more places. The list of places is not complete;
+ * users can always type a place name themselves.
  */
 export type LatLng = [number, number];
 
@@ -45,109 +46,7 @@ export const provinces: Record<string, Record<string, LatLng>> = {
   },
 };
 
-/** [municipality name, district, lat, lng] */
-export const municipalities: Array<[string, string, number, number]> = [
-  ['Kathmandu Metropolitan City', 'Kathmandu', 27.7172, 85.324],
-  ['Kirtipur Municipality', 'Kathmandu', 27.6667, 85.2778],
-  ['Budhanilkantha Municipality', 'Kathmandu', 27.7783, 85.3639],
-  ['Tokha Municipality', 'Kathmandu', 27.76, 85.33],
-  ['Gokarneshwor Municipality', 'Kathmandu', 27.735, 85.385],
-  ['Tarakeshwar Municipality', 'Kathmandu', 27.755, 85.265],
-  ['Chandragiri Municipality', 'Kathmandu', 27.67, 85.2],
-  ['Nagarjun Municipality', 'Kathmandu', 27.73, 85.26],
-  ['Dakshinkali Municipality', 'Kathmandu', 27.6, 85.27],
-  ['Kageshwori Manohara Municipality', 'Kathmandu', 27.74, 85.4],
-  ['Lalitpur Metropolitan City', 'Lalitpur', 27.6588, 85.3247],
-  ['Godawari Municipality', 'Lalitpur', 27.58, 85.38],
-  ['Mahalaxmi Municipality', 'Lalitpur', 27.64, 85.35],
-  ['Bhaktapur Municipality', 'Bhaktapur', 27.671, 85.4298],
-  ['Madhyapur Thimi Municipality', 'Bhaktapur', 27.68, 85.38],
-  ['Suryabinayak Municipality', 'Bhaktapur', 27.65, 85.43],
-  ['Changunarayan Municipality', 'Bhaktapur', 27.71, 85.43],
-  ['Dhulikhel Municipality', 'Kavrepalanchok', 27.619, 85.539],
-  ['Banepa Municipality', 'Kavrepalanchok', 27.632, 85.521],
-  ['Panauti Municipality', 'Kavrepalanchok', 27.585, 85.516],
-  ['Bidur Municipality', 'Nuwakot', 27.9, 85.17],
-  ['Hetauda Sub-Metropolitan City', 'Makwanpur', 27.4283, 85.0322],
-  ['Bharatpur Metropolitan City', 'Chitwan', 27.6833, 84.4333],
-  ['Pokhara Metropolitan City', 'Kaski', 28.2096, 83.9856],
-  ['Damauli (Byas) Municipality', 'Tanahun', 27.977, 84.277],
-  ['Besisahar Municipality', 'Lamjung', 28.23, 84.38],
-  ['Gorkha Municipality', 'Gorkha', 28.0, 84.63],
-  ['Waling Municipality', 'Syangja', 27.983, 83.767],
-  ['Baglung Municipality', 'Baglung', 28.27, 83.59],
-  ['Butwal Sub-Metropolitan City', 'Rupandehi', 27.7, 83.4483],
-  ['Siddharthanagar Municipality', 'Rupandehi', 27.5, 83.45],
-  ['Tansen Municipality', 'Palpa', 27.868, 83.547],
-  ['Kapilvastu Municipality', 'Kapilvastu', 27.544, 83.056],
-  ['Ghorahi Sub-Metropolitan City', 'Dang', 28.04, 82.4833],
-  ['Tulsipur Sub-Metropolitan City', 'Dang', 28.13, 82.297],
-  ['Nepalgunj Sub-Metropolitan City', 'Banke', 28.05, 81.6167],
-  ['Gulariya Municipality', 'Bardiya', 28.2, 81.333],
-  ['Birendranagar Municipality', 'Surkhet', 28.6, 81.6333],
-  ['Chandannath Municipality (Jumla)', 'Jumla', 29.274, 82.183],
-  ['Dhangadhi Sub-Metropolitan City', 'Kailali', 28.7, 80.5833],
-  ['Bhimdatta Municipality (Mahendranagar)', 'Kanchanpur', 28.9833, 80.15],
-  ['Dipayal Silgadhi Municipality', 'Doti', 29.257, 80.938],
-  ['Amargadhi Municipality', 'Dadeldhura', 29.3, 80.583],
-  ['Biratnagar Metropolitan City', 'Morang', 26.4525, 87.2718],
-  ['Dharan Sub-Metropolitan City', 'Sunsari', 26.812, 87.284],
-  ['Itahari Sub-Metropolitan City', 'Sunsari', 26.665, 87.274],
-  ['Inaruwa Municipality', 'Sunsari', 26.6, 87.15],
-  ['Damak Municipality', 'Jhapa', 26.66, 87.7],
-  ['Bhadrapur Municipality', 'Jhapa', 26.544, 88.095],
-  ['Mechinagar Municipality', 'Jhapa', 26.65, 88.15],
-  ['Ilam Municipality', 'Ilam', 26.91, 87.926],
-  ['Dhankuta Municipality', 'Dhankuta', 26.983, 87.344],
-  ['Rajbiraj Municipality', 'Saptari', 26.54, 86.75],
-  ['Lahan Municipality', 'Siraha', 26.72, 86.49],
-  ['Janakpur Sub-Metropolitan City', 'Dhanusha', 26.7288, 85.9266],
-  ['Malangwa Municipality', 'Sarlahi', 26.86, 85.56],
-  ['Gaur Municipality', 'Rautahat', 26.766, 85.278],
-  ['Kalaiya Sub-Metropolitan City', 'Bara', 27.027, 85.004],
-  ['Birgunj Metropolitan City', 'Parsa', 27.0104, 84.8772],
-  // District headquarters and other well-known local levels (approximate centres).
-  ['Phungling Municipality', 'Taplejung', 27.351, 87.67],
-  ['Phidim Municipality', 'Panchthar', 27.145, 87.745],
-  ['Myanglung Municipality', 'Terhathum', 27.075, 87.535],
-  ['Khandbari Municipality', 'Sankhuwasabha', 27.375, 87.2],
-  ['Bhojpur Municipality', 'Bhojpur', 27.17, 87.05],
-  ['Salleri (Solududhkunda) Municipality', 'Solukhumbu', 27.5, 86.58],
-  ['Siddhicharan Municipality (Okhaldhunga)', 'Okhaldhunga', 27.315, 86.5],
-  ['Diktel Rupakot Majhuwagadhi Municipality', 'Khotang', 27.21, 86.79],
-  ['Triyuga Municipality (Gaighat)', 'Udayapur', 26.82, 86.72],
-  ['Siraha Municipality', 'Siraha', 26.655, 86.205],
-  ['Kamalamai Municipality (Sindhuli Madhi)', 'Sindhuli', 27.265, 85.97],
-  ['Manthali Municipality', 'Ramechhap', 27.43, 86.07],
-  ['Bhimeshwar Municipality (Charikot)', 'Dolakha', 27.67, 86.05],
-  ['Chautara Sangachowkgadhi Municipality', 'Sindhupalchok', 27.78, 85.71],
-  ['Nilkantha Municipality (Dhading Besi)', 'Dhading', 27.87, 84.9],
-  ['Ratnanagar Municipality', 'Chitwan', 27.66, 84.52],
-  ['Kawasoti Municipality', 'Nawalpur', 27.65, 84.12],
-  ['Putalibazar Municipality', 'Syangja', 28.1, 83.82],
-  ['Kushma Municipality', 'Parbat', 28.22, 83.68],
-  ['Beni Municipality', 'Myagdi', 28.35, 83.57],
-  ['Thasang (Jomsom)', 'Mustang', 28.78, 83.72],
-  ['Ramgram Municipality', 'Parasi', 27.57, 83.67],
-  ['Sandhikharka Municipality', 'Arghakhanchi', 27.93, 83.15],
-  ['Resunga Municipality (Tamghas)', 'Gulmi', 28.08, 83.25],
-  ['Pyuthan Municipality (Bijuwar)', 'Pyuthan', 28.1, 82.85],
-  ['Rolpa Municipality (Libang)', 'Rolpa', 28.3, 82.63],
-  ['Shaarda Municipality (Salyan Khalanga)', 'Salyan', 28.37, 82.16],
-  ['Thuli Bheri Municipality (Dunai)', 'Dolpa', 28.93, 82.87],
-  ['Simkot', 'Humla', 29.97, 81.82],
-  ['Khandachakra Municipality (Manma)', 'Kalikot', 29.15, 81.62],
-  ['Chhayanath Rara Municipality (Gamgadhi)', 'Mugu', 29.52, 82.1],
-  ['Narayan Municipality (Dailekh)', 'Dailekh', 28.84, 81.71],
-  ['Bheri Municipality (Jajarkot)', 'Jajarkot', 28.7, 82.2],
-  ['Mangalsen Municipality', 'Achham', 29.05, 81.28],
-  ['Martadi (Badimalika) Municipality', 'Bajura', 29.45, 81.48],
-  ['Jayaprithvi Municipality (Chainpur)', 'Bajhang', 29.55, 81.22],
-  ['Mahakali Municipality (Darchula Khalanga)', 'Darchula', 29.85, 80.55],
-  ['Dasharathchand Municipality (Baitadi)', 'Baitadi', 29.52, 80.45],
-];
-
-/** [place name, municipality (full name above), lat, lng] */
+/** [place name, local level (add "@District" when two districts share the name), lat, lng] */
 export const places: Array<[string, string, number, number]> = [
   // Kathmandu
   ['Tribhuvan International Airport', 'Kathmandu Metropolitan City', 27.6966, 85.3591],
@@ -180,7 +79,7 @@ export const places: Array<[string, string, number, number]> = [
   ['Lagankhel', 'Lalitpur Metropolitan City', 27.667, 85.322],
   ['Imadol', 'Lalitpur Metropolitan City', 27.655, 85.347],
   ['Gwarko', 'Lalitpur Metropolitan City', 27.667, 85.333],
-  ['Godawari Botanical Garden', 'Godawari Municipality', 27.597, 85.379],
+  ['Godawari Botanical Garden', 'Godawari Municipality@Lalitpur', 27.597, 85.379],
   // Bhaktapur
   ['Bhaktapur Durbar Square', 'Bhaktapur Municipality', 27.6722, 85.4281],
   // Pokhara
@@ -190,6 +89,24 @@ export const places: Array<[string, string, number, number]> = [
   ['Phewa Lake', 'Pokhara Metropolitan City', 28.207, 83.945],
   ['World Peace Pagoda', 'Pokhara Metropolitan City', 28.193, 83.945],
   // Others
+  ["Damauli", "Byas Municipality", 27.977, 84.277],
+  ["Mahendranagar", "Bhimdatta Municipality", 28.9833, 80.15],
+  ["Salleri", "Solududhkunda Municipality", 27.5, 86.58],
+  ["Gaighat", "Triyuga Municipality", 26.82, 86.72],
+  ["Sindhuli Madhi", "Kamalamai Municipality", 27.265, 85.97],
+  ["Charikot", "Bhimeshwar Municipality", 27.67, 86.05],
+  ["Dhading Besi", "Nilkantha Municipality", 27.87, 84.9],
+  ["Tamghas", "Resunga Municipality", 28.08, 83.25],
+  ["Bijuwar", "Pyuthan Municipality", 28.1, 82.85],
+  ["Libang", "Rolpa Municipality", 28.3, 82.63],
+  ["Salyan Khalanga", "Sharada Municipality", 28.37, 82.16],
+  ["Dunai", "Thuli Bheri Municipality", 28.93, 82.87],
+  ["Manma", "Khandachakra Municipality", 29.15, 81.62],
+  ["Gamgadhi", "Chhayanath Rara Municipality", 29.52, 82.1],
+  ["Martadi", "Badimalika Municipality", 29.45, 81.48],
+  ["Chainpur", "Jayaprithvi Municipality", 29.55, 81.22],
+  ["Darchula Khalanga", "Mahakali Municipality@Darchula", 29.85, 80.55],
+  ["Jomsom", "Gharapjhong Rural Municipality", 28.78, 83.72],
   ['Sauraha (Chitwan National Park)', 'Bharatpur Metropolitan City', 27.578, 84.5],
   ['Narayangarh Chowk', 'Bharatpur Metropolitan City', 27.7, 84.43],
   ['Gautam Buddha Airport', 'Siddharthanagar Municipality', 27.505, 83.417],
@@ -197,7 +114,7 @@ export const places: Array<[string, string, number, number]> = [
   ['Janaki Mandir', 'Janakpur Sub-Metropolitan City', 26.73, 85.924],
   ['Nepalgunj Airport', 'Nepalgunj Sub-Metropolitan City', 28.104, 81.667],
 ];
-// Lumbini Sacred Garden lies in Rupandehi district, outside any municipality in this starter list.
+// Lumbini Sacred Garden lies in Rupandehi district, outside any local level.
 export const districtPlaces: Array<[string, string, number, number]> = [
   ['Lumbini Sacred Garden', 'Rupandehi', 27.469, 83.276],
 ];

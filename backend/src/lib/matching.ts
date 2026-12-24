@@ -35,16 +35,16 @@ export function matchScore(a: MatchInput, b: MatchInput): number {
 
 export const MATCH_THRESHOLD = 0.4;
 
-const COLS = 'id, owner_id, type, title, category, description, location_id, municipality_id, district_id';
+const COLS = 'id, owner_id, type, title, category, description, location_id, municipality_id, district_id, is_demo';
 
 /** Finds opposite-type active listings that look similar and notifies both owners. */
 export async function findAndNotifyMatches(listingId: string): Promise<void> {
   const [me] = await query<any>(`SELECT ${COLS} FROM listings WHERE id = $1`, [listingId]);
-  if (!me) return;
+  if (!me || me.is_demo) return; // demo listings never match real reports
   const other = me.type === 'lost' ? 'found' : 'lost';
   const candidates = await query<any>(
     `SELECT ${COLS} FROM listings
-      WHERE type = $1 AND status = 'active' AND deleted_at IS NULL AND removed_at IS NULL AND owner_id <> $2
+      WHERE type = $1 AND status = 'active' AND deleted_at IS NULL AND removed_at IS NULL AND NOT is_demo AND owner_id <> $2
         AND (category = $3 OR district_id IS NOT DISTINCT FROM $4 OR $3 = 'other')
       ORDER BY created_at DESC LIMIT 300`,
     [other, me.owner_id, me.category, me.district_id]);

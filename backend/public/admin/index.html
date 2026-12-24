@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
   <title>Found &amp; Lost — Admin</title>
-  <link rel="stylesheet" href="admin.css">
+  <meta name="theme-color" content="#028536">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/admin/admin.css">
 </head>
 <body>
   <section id="login" class="card narrow" hidden>
@@ -23,8 +25,10 @@
       <h1>Found &amp; Lost <small>Admin</small></h1>
       <nav>
         <button data-tab="stats" class="active">Overview</button>
-        <button data-tab="lost">Lost items</button>
+        <button data-tab="all">All items</button>
         <button data-tab="found">Found items</button>
+        <button data-tab="lost">Lost items</button>
+        <button data-tab="demo">Demo listings</button>
         <button data-tab="reports">Reports</button>
         <button data-tab="users">Users</button>
       </nav>
@@ -35,6 +39,6 @@
       <div id="content"></div>
     </main>
   </div>
-  <script src="admin.js"></script>
+  <script src="/admin/admin.js"></script>
 </body>
 </html>

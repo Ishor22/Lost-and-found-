@@ -64,7 +64,7 @@ async function render() {
   try {
     toolbar();
     if (tab === 'stats') return await renderStats();
-    if (tab === 'lost' || tab === 'found') return await renderListings(tab);
+    if (['all', 'lost', 'found', 'demo'].includes(tab)) return await renderListings(tab);
     if (tab === 'reports') return await renderReports();
     if (tab === 'users') return await renderUsers();
   } catch (err) { content(el('p', { class: 'error' }, err.message)); }
@@ -73,32 +73,44 @@ async function render() {
 async function renderStats() {
   const { stats } = await api('/admin/stats');
   const labels = { users: 'Users', suspended_users: 'Suspended users', lost_total: 'Lost listings', found_total: 'Found listings',
-    active_listings: 'Active listings', returned_listings: 'Returned', removed_listings: 'Removed by admin', open_reports: 'Open reports', listings_last_7_days: 'New (7 days)' };
+    active_listings: 'Active listings', returned_listings: 'Returned', removed_listings: 'Removed by admin', open_reports: 'Open reports', listings_last_7_days: 'New (7 days)', demo_found: 'Demo found (not counted above)', demo_lost: 'Demo lost (not counted above)' };
   content(el('div', { class: 'grid' }, Object.entries(labels).map(([k, l]) => el('div', { class: 'card stat' }, el('b', {}, stats[k]), el('span', {}, l)))));
 }
 
-async function renderListings(type) {
-  const q = el('input', { placeholder: 'Search title or owner email' });
-  const status = el('select', {}, ...['', 'active', 'returned', 'closed'].map((s) => el('option', { value: s }, s || 'Any status')));
-  const go = el('button', { class: 'primary', onclick: load }, 'Search');
-  toolbar(q, status, go);
+async function renderListings(kind) {
+  const q = el('input', { placeholder: 'Search title or owner email', 'aria-label': 'Search title or owner email' });
+  const status = el('select', { 'aria-label': 'Status' }, ...['', 'active', 'returned', 'closed'].map((s) => el('option', { value: s }, s || 'Any status')));
+  const wipe = kind === 'demo' ? act('Remove ALL demo listings', async () => {
+    if (!confirm('Permanently delete every demo listing and its photo?\n\nReal listings from users are not affected. Demo listings are not added again.')) return;
+    const { deleted } = await api('/admin/demo-listings', { method: 'DELETE' });
+    alert(`${deleted} demo listing${deleted === 1 ? '' : 's'} removed. Real listings were not touched.`);
+  }, 'danger solid') : null;
+  let page = 1;
+  const prev = el('button', { onclick: () => { page--; load(); } }, 'Previous'); const next = el('button', { onclick: () => { page++; load(); } }, 'Next');
+  toolbar(...[q, status, el('button', { class: 'primary', onclick: () => { page = 1; load(); } }, 'Search'), wipe].filter(Boolean));
   async function load() {
-    const p = new URLSearchParams({ type });
+    const p = new URLSearchParams({ page });
+    if (kind === 'demo') p.set('demo', 'true'); else if (kind !== 'all') p.set('type', kind);
     if (q.value) p.set('q', q.value);
     if (status.value) p.set('status', status.value);
     const { items } = await api('/admin/listings?' + p);
-    content(table(['Item', 'Owner', 'Place', 'Status', 'Posted', ''], items.map((l) => el('tr', {},
-      el('td', {}, l.title, l.removedAt ? el('span', { class: 'badge bad' }, ' removed') : ''),
-      el('td', {}, l.ownerEmail),
+    if (tab !== kind) return;
+    prev.disabled = page === 1; next.disabled = items.length < 50;
+    content(table(['Item', 'Type', 'Owner', 'Place', 'Status', 'Posted', ''], items.map((l) => el('tr', {},
+      el('td', {}, el('div', { class: 'thing' }, l.thumbUrl ? el('img', { src: l.thumbUrl, alt: '', width: 44, height: 44, loading: 'lazy' }) : null,
+        el('span', {}, l.title, ' ', l.isDemo ? el('span', { class: 'badge demo' }, 'DEMO') : null, l.removedAt ? el('span', { class: 'badge bad' }, 'removed') : null))),
+      el('td', {}, l.type === 'lost' ? 'Lost' : 'Found'),
+      el('td', {}, l.isDemo ? '—' : l.ownerEmail),
       el('td', {}, l.location.label || '—'),
       el('td', {}, el('span', { class: 'badge' }, l.status)),
       el('td', {}, fmt(l.createdAt)),
-      el('td', {}, el('div', { class: 'actions' },
+      el('td', {}, el('div', { class: 'actions' }, l.isDemo ? null : [
         l.removedAt ? act('Restore', () => api(`/admin/listings/${l.id}/remove`, { method: 'POST', body: { remove: false } }))
           : act('Remove', async () => { const reason = prompt('Reason for removal (shown to the owner):'); if (reason) await api(`/admin/listings/${l.id}/remove`, { method: 'POST', body: { remove: true, reason } }); }, 'danger'),
         act(l.status === 'active' ? 'Mark returned' : 'Reopen', () => api(`/admin/listings/${l.id}/status`, { method: 'POST', body: { status: l.status === 'active' ? 'returned' : 'active' } })),
-        act('Close', () => api(`/admin/listings/${l.id}/status`, { method: 'POST', body: { status: 'closed' } })))),
-    ))));
+        l.status === 'active' ? act('Close', () => api(`/admin/listings/${l.id}/status`, { method: 'POST', body: { status: 'closed' } })) : null],
+      act('Delete', async () => { if (confirm(`Delete "${l.title}" and its photo? This cannot be undone.`)) await api('/listings/' + l.id, { method: 'DELETE' }); }, 'danger'))),
+    ))), page > 1 || items.length === 50 ? el('div', { class: 'actions pager' }, prev, next) : '');
   }
   await load();
 }

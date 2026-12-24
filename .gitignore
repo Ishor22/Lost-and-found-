@@ -2,7 +2,7 @@ node_modules/
 dist/
 backups/
 uploads/
-.test-uploads/
+.test-uploads*/
 .env
 *.jks
 *.keystore

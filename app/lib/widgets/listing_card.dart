@@ -26,7 +26,13 @@ class ListingCard extends StatelessWidget {
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(12),
-              child: SizedBox.square(dimension: photoSize, child: _photo(l)),
+              child: SizedBox.square(
+                dimension: photoSize,
+                child: Stack(fit: StackFit.expand, children: [
+                  _photo(l),
+                  if (l.isDemo) const Align(alignment: Alignment.bottomCenter, child: DemoLabel(width: photoSize)),
+                ]),
+              ),
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -79,5 +85,21 @@ class ListingCard extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: ShapeDecoration(color: background, shape: const StadiumBorder()),
         child: Text(text, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: foreground)),
+      );
+}
+
+/// Marks example listings so nobody mistakes them for a real report.
+class DemoLabel extends StatelessWidget {
+  const DemoLabel({super.key, this.width});
+  final double? width;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: width,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        decoration: BoxDecoration(color: AppColors.demo, borderRadius: width == null ? BorderRadius.circular(99) : null),
+        child: const Text('DEMO',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, height: 1.33, letterSpacing: 0.7, fontWeight: FontWeight.w800, color: AppColors.demoText)),
       );
 }

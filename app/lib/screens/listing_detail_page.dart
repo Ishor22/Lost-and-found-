@@ -125,7 +125,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
     if (l == null) {
       return Scaffold(appBar: AppBar(title: title), body: Center(child: _error == null ? const CircularProgressIndicator() : Text(_error!)));
     }
-    final contactable = !l.isOwner && l.status == 'active';
+    final contactable = !l.isDemo && !l.isOwner && l.status == 'active';
     return Scaffold(
       appBar: AppBar(
         title: title,
@@ -186,6 +186,17 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
       padding: const EdgeInsets.fromLTRB(22, 16, 22, 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(l.title, style: const TextStyle(fontSize: 27, height: 1.2, fontWeight: FontWeight.w700, color: AppColors.text)),
+        if (l.isDemo) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: AppColors.demo, borderRadius: BorderRadius.circular(12)),
+            child: Text(
+              'DEMO: this is an example, not a real ${l.isLost ? 'lost' : 'found'} item. Nobody can be contacted about it.',
+              style: const TextStyle(fontSize: 15, height: 1.35, color: AppColors.demoText),
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
         _row(Icons.location_on, [l.detailLocation ?? 'Location not specified', if (distance != null) distance.startsWith('<') ? distance : '~$distance'].join(' • ')),
         if (l.eventDate != null) _row(Icons.calendar_month, '${l.isLost ? 'Lost' : 'Found'}: ${DateFormat.yMMMd().format(DateTime.parse(l.eventDate!))}'),
@@ -193,6 +204,12 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
         Text(l.description.isEmpty ? 'No description provided.' : l.description, style: const TextStyle(fontSize: 16, height: 1.45, color: AppColors.textMuted)),
         if (l.removedReason != null)
           Padding(padding: const EdgeInsets.only(top: 8), child: Text('Removed by moderator: ${l.removedReason}', style: TextStyle(color: t.colorScheme.error))),
+        if (!l.isDemo) ..._actions(l, t, small),
+      ]),
+    );
+  }
+
+  List<Widget> _actions(Listing l, ThemeData t, TextStyle small) => [
         const SizedBox(height: 18),
         if (l.isOwner) _ownerPanel(l, t) else if (l.status == 'active') _contact(l) else const Text('This item is no longer active.'),
         const SizedBox(height: 10),
@@ -205,9 +222,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
               child: const Text('Report'),
             ),
         ]),
-      ]),
-    );
-  }
+      ];
 
   /// Only the contact options the poster allowed are shown.
   Widget _contact(Listing l) {

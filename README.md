@@ -18,7 +18,9 @@ docs/      Test plan and release checklist
 * **Contact:** phone (owner decides whether the number is public) and private in-app messages, with block and report.
 * **Listing status:** Active / Returned / Closed. Returned and closed items are hidden from default lists but stay available to the owner and admins.
 * **Possible matches:** when a listing is created, similar opposite-type listings (name, category, description, recognised location) are suggested to both owners — clearly labelled as suggestions.
-* **Admin dashboard** at `/admin` on the API host (separate page, not part of the app): stats, users (suspend/reinstate), lost/found listings (remove/restore/status), reports.
+* **Website** with the same green and white design, screens and API as the Android app.
+* **Demo listings:** 10 found and 10 lost examples (`backend/src/demoData.ts`), stored in the database with `is_demo = true` and labelled DEMO everywhere. They have no phone number, cannot be contacted, never match real reports and are not counted as activity. An admin can delete them one by one or use *Demo listings → Remove ALL demo listings*, which only ever deletes rows with `is_demo`. Once removed they are not added again. Photos are CC BY 2.0, see `backend/demo/PHOTO_CREDITS.md`.
+* **Admin dashboard** at `/admin/` on the API host (separate page, not part of the app): stats, users (suspend/reinstate), all/found/lost listings (remove/restore/status/delete), demo listings, reports.
 
 ## Security & privacy design
 
@@ -44,10 +46,10 @@ cd backend
 npm ci
 createdb foundlost
 export DATABASE_URL=postgres://postgres:postgres@localhost:5432/foundlost
-npm run migrate && npm run seed:locations
+npm run migrate && npm run seed:locations && npm run seed:demo
 ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='at-least-12-chars' npm run create-admin
 npm run dev                 # http://localhost:8080  (admin: /admin)
-createdb foundlost_test && npm test
+createdb foundlost_test && npm test   # website tests need Chrome, or CHROME_PATH=/path/to/chromium
 
 # App (Android emulator reaches the host as 10.0.2.2)
 cd app
@@ -73,19 +75,13 @@ Environment variables (Vercel → Project → Settings → Environment Variables
 | `BLOB_READ_WRITE_TOKEN` | added automatically when a Blob store is connected to the project |
 | `JWT_SECRET` | 32+ random characters (already set as a sensitive variable) |
 | `TRUST_PROXY=1` | set |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | your admin login (12+ characters, mark as Sensitive); only used to create the first admin, delete both afterwards |
 
 Photos are uploaded to the API (multipart, max 4 MB because of Vercel Hobby's 4.5 MB request limit; the apps downscale first), validated and re-encoded with `sharp` (EXIF stripped), then stored with `@vercel/blob` using the server-side token. Blob URLs are stored in PostgreSQL and the images are deleted from Blob when a listing is deleted or its photo is replaced.
 
 Deployments: pushing to the repository's production branch deploys automatically (Vercel Git integration). Database changes go through `.github/workflows/migrate-db.yml` (backup → verify → encrypt → migrate → seed); it needs the repository secrets `DATABASE_URL_UNPOOLED` and `BACKUP_PASSPHRASE`. Backups are encrypted because this repository is public.
 
-First-time database setup and admin account (run once, locally or from a trusted machine, with the **unpooled** connection string):
-
-```bash
-cd backend && npm ci && npm run build
-DATABASE_URL=… npm run migrate:prod            # backs up with pg_dump first when the DB is not empty
-DATABASE_URL=… npm run seed:locations:prod
-DATABASE_URL=… ADMIN_EMAIL=… ADMIN_PASSWORD='12+ chars' npm run create-admin:prod
-```
+**First-time setup is automatic.** Connect an empty Neon database and a public Blob store to the project, set the two admin variables and redeploy. The production build (`backend/src/vercelBuild.ts`) then creates the tables, adds the locations and demo listings and creates the admin. It never touches a database that has other tables in it, and once there is data it refuses new migrations until the backup workflow above has run. Without a database the site still deploys, and the lists show an error.
 
 ## Releasing the Android APK (GitHub Actions)
 
@@ -99,6 +95,6 @@ DATABASE_URL=… ADMIN_EMAIL=… ADMIN_PASSWORD='12+ chars' npm run create-admin
 ## Known limitations / next steps
 
 * **Notifications are in-app** (listed under the profile icon, which shows the unread count, refreshed every minute while the app is open). OS push notifications need a Firebase project (`google-services.json`) and an FCM sender hooked into `backend/src/lib/notify.ts`.
-* The **location dataset is a starter set**: all 7 provinces and 77 districts, 59 municipalities and 43 popular places with approximate coordinates (provinces deliberately have none). Nepal has 753 local levels — add rows to `backend/src/locationData.ts` and re-run the seed (idempotent). Unlisted places can be typed as a custom place name (no distance is computed for those).
+* **Location dataset:** all 7 provinces, 77 districts and 753 local levels, plus 61 well-known places. The list of places is not complete; unlisted ones can be typed as a custom place name (no distance is computed for those). Local-level coordinates are centre points, so distances are approximate. Boundary data: © OKNP LocalBoundaries, CC BY 4.0. Add places in `backend/src/locationData.ts` and re-run the seed (idempotent).
 * No email verification or password reset yet.
-* Admin accounts are created from the command line (`create-admin`), never through the app.
+* Admin accounts are created from the command line (`npm run create-admin`) or by the first production build, never through the app.

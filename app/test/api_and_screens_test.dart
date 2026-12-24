@@ -106,6 +106,16 @@ void main() {
       expect(find.text('Message'), findsOneWidget);
     });
 
+    testWidgets('a demo listing is clearly labelled and offers no contact or report', (tester) async {
+      await open(tester, {...listingJson(), 'isDemo': true});
+      expect(find.textContaining('DEMO: this is an example, not a real'), findsOneWidget);
+      for (final t in ['Call', 'Message', 'Report']) {
+        expect(find.text(t), findsNothing);
+      }
+      expect(find.byIcon(Icons.call), findsNothing);
+      expect(find.byIcon(Icons.chat), findsNothing);
+    });
+
     testWidgets('hides Message for phone-only posters and shows no distance when it is unknown', (tester) async {
       await open(tester, listingJson(msg: false, km: null));
       expect(find.text('Call'), findsOneWidget);

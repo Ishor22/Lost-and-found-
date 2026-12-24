@@ -4,12 +4,17 @@ import { execFileSync } from 'child_process';
 import { pool } from './db';
 import { config } from './config';
 
-export async function migrate(opts: { backup?: boolean } = {}) {
-  const dir = path.resolve(__dirname, '..', 'migrations');
+const dir = path.resolve(__dirname, '..', 'migrations');
+
+export async function pendingMigrations(): Promise<string[]> {
   const files = fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
   await pool.query('CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
   const done = new Set((await pool.query('SELECT name FROM schema_migrations')).rows.map((r) => r.name));
-  const pending = files.filter((f) => !done.has(f));
+  return files.filter((f) => !done.has(f));
+}
+
+export async function migrate(opts: { backup?: boolean } = {}) {
+  const pending = await pendingMigrations();
   if (!pending.length) { console.log('No pending migrations'); return; }
 
   // Spec §17: take a database backup before production migrations.

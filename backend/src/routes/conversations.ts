@@ -36,8 +36,9 @@ listingMessagesRouter.post('/', requireAuth, msgLimiter, wrap(async (req, res) =
   const listingId = String((req.params as any).id);
   const { body } = bodySchema.parse(req.body);
   if (!uuid.safeParse(listingId).success) throw new HttpError(404, 'Listing not found');
-  const [l] = await query(`SELECT id, owner_id, title, status, contact_pref FROM listings WHERE id=$1 AND deleted_at IS NULL AND removed_at IS NULL`, [listingId]);
+  const [l] = await query(`SELECT id, owner_id, title, status, contact_pref, is_demo FROM listings WHERE id=$1 AND deleted_at IS NULL AND removed_at IS NULL`, [listingId]);
   if (!l) throw new HttpError(404, 'Listing not found');
+  if (l.is_demo) throw new HttpError(400, 'This is a demo listing. There is nobody to contact.', 'demo');
   if (l.owner_id === req.user!.id) throw new HttpError(400, 'You cannot message yourself about your own listing', 'validation');
   if (l.contact_pref === 'phone') throw new HttpError(403, 'This poster prefers to be contacted by phone', 'messages_disabled');
   if (await isBlocked(req.user!.id, l.owner_id)) throw new HttpError(403, 'You cannot message this user', 'blocked');

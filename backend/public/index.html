@@ -3,28 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#1b6ef3">
+  <meta name="theme-color" content="#028536">
   <meta name="description" content="Found & Lost: report and find lost belongings across Nepal.">
-  <title>Found &amp; Lost — Nepal</title>
+  <title>Found &amp; Lost</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/roboto.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/site.css">
 </head>
 <body>
-  <header class="top">
-    <button id="menuBtn" class="icon" aria-label="Menu" aria-expanded="false">☰</button>
-    <a class="brand" href="#/found">Found &amp; Lost</a>
-    <span class="grow"></span>
-    <a id="bell" class="icon" href="#/notifications" aria-label="Notifications" hidden>🔔<b id="bellCount" hidden></b></a>
-    <a id="acct" class="icon" href="#/account" aria-label="Account">👤</a>
-  </header>
+  <!-- Cuts the edges and tape out of the solid cube icon so it works on any background. -->
+  <svg width="0" height="0" class="defs" aria-hidden="true"><mask id="cubeGap" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+    <rect width="24" height="24" fill="#fff"/><path d="M2.23 6.36 12 12l9.77-5.64M12 12v11.3M7.1 3.5l9.8 5.7v3.6" fill="none" stroke="#000" stroke-width="1.2" stroke-linecap="round"/></mask></svg>
+  <header id="bar"></header>
   <div id="scrim" hidden></div>
-  <nav id="drawer" aria-label="Main" hidden>
-    <h2>Found &amp; Lost</h2>
-    <a href="#/found" data-nav="found">Found Item</a>
-    <a href="#/lost" data-nav="lost">Lost Item</a>
-  </nav>
+  <nav id="drawer" aria-label="Main menu" hidden></nav>
   <main id="view"></main>
-  <a id="fab" class="fab" href="#/post">＋ Post item</a>
-  <footer>Found &amp; Lost · Nepal · <a href="/admin/">Admin</a></footer>
+  <nav id="tabs" aria-label="Found or lost" hidden></nav>
   <div id="toast" role="status" hidden></div>
   <script src="/app.js"></script>
 </body>

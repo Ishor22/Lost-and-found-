@@ -17,6 +17,8 @@ Automated = runs in CI on every push (`backend/test`, `app/test`). Manual = must
 | 11 | Screen sizes (small 360×640, large phone, tablet; font scale 1.3; landscape) | **Manual** | Manual |
 | 12 | Signed release APK installs and runs; no location permission | CI verifies signature + permissions; **manual install on a device** | Both |
 | 13 | Pre-production DB backup | `npm run migrate:prod` makes a `pg_dump` first — **verify the dump file restores** (`pg_restore --list`) | Manual |
+| 14 | Website and admin page in Chrome (lists, menu, search, distance, details, login, posting with photo, contact options, 320 px to desktop, demo removal) | Automated `website.test.ts` | Automated |
+| 15 | Demo listings (labels, no contact, not counted, single and bulk removal, real listings untouched) and first-time production setup | Automated `demo.test.ts` | Automated |
 
 ## Manual device checklist
 - [ ] Fresh install → lists load without login; drawer shows only *Found Item* and *Lost Item*.

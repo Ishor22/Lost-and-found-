@@ -45,10 +45,14 @@ class Listing {
     this.eventDate, this.imageUrl, this.thumbUrl, this.distanceKm, this.locationId, this.province, this.district,
     this.municipality, this.place, this.customPlace, this.locationLabel, required this.contactPreference,
     required this.canCall, required this.canMessage, this.phone, this.showPhone, this.removedReason, this.matchScore,
+    this.isDemo = false,
   });
   final String id, type, title, category, description, status, posterName, contactPreference;
   final DateTime createdAt;
   final bool isOwner, canCall, canMessage;
+
+  /// Example listing added by the administrator, not a real report.
+  final bool isDemo;
   final String? eventDate, imageUrl, thumbUrl, province, district, municipality, place, customPlace, locationLabel, phone, removedReason;
   final int? locationId;
   final double? distanceKm, matchScore;
@@ -85,7 +89,7 @@ class Listing {
     final c = (j['contact'] ?? {}) as Map<String, dynamic>;
     return Listing(
       id: j['id'], type: j['type'], title: j['title'], category: j['category'], description: j['description'] ?? '',
-      status: j['status'], createdAt: DateTime.parse(j['createdAt']).toLocal(), isOwner: j['isOwner'] == true,
+      status: j['status'], createdAt: DateTime.parse(j['createdAt']).toLocal(), isOwner: j['isOwner'] == true, isDemo: j['isDemo'] == true,
       posterName: j['posterName'] ?? '', eventDate: j['eventDate'], imageUrl: j['imageUrl'], thumbUrl: j['thumbUrl'],
       distanceKm: (j['distanceKm'] as num?)?.toDouble(), locationId: loc['id'], province: loc['province'],
       district: loc['district'], municipality: loc['municipality'], place: loc['place'], customPlace: loc['customPlace'],

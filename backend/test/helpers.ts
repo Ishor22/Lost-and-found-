@@ -15,7 +15,7 @@ export async function resetDb() {
   await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await migrate();
   await seedLocations();
-  fs.rmSync(path.resolve('.test-uploads'), { recursive: true, force: true });
+  fs.rmSync(path.resolve(process.env.UPLOAD_DIR!), { recursive: true, force: true });
 }
 
 let n = 0;

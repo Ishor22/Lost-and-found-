@@ -38,6 +38,7 @@ export function listingView(r: any, viewer?: { id: string; role: string }) {
     updatedAt: r.updated_at,
     imageUrl: r.image_key ? storage.url(r.image_key) : null,
     thumbUrl: r.thumb_key ? storage.url(r.thumb_key) : null,
+    isDemo: r.is_demo === true,
     posterName: r.poster_name,
     isOwner,
     location: {
@@ -53,8 +54,8 @@ export function listingView(r: any, viewer?: { id: string; role: string }) {
     distanceKm: r.distance_km != null ? Math.round(Number(r.distance_km) * 10) / 10 : null,
     contact: {
       preference: r.contact_pref,
-      canCall: prefAllowsCall && !!r.phone && (r.show_phone || isOwner || isAdmin),
-      canMessage: r.contact_pref !== 'phone',
+      canCall: !r.is_demo && prefAllowsCall && !!r.phone && (r.show_phone || isOwner || isAdmin),
+      canMessage: !r.is_demo && r.contact_pref !== 'phone',
       phone: phoneVisible ? r.phone : null,
       showPhone: isOwner || isAdmin ? r.show_phone : undefined,
     },

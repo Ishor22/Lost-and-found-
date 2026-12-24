@@ -10,7 +10,7 @@ function required(name: string, devDefault?: string): string {
 export const config = {
   isProd,
   port: Number(process.env.PORT ?? 8080),
-  databaseUrl: required('DATABASE_URL', 'postgres://postgres:postgres@localhost:5432/foundlost'),
+  databaseUrl: process.env.DATABASE_URL || process.env.POSTGRES_URL || required('DATABASE_URL', 'postgres://postgres:postgres@localhost:5432/foundlost'),
   jwtSecret: required('JWT_SECRET', 'dev-only-secret-change-me'),
   accessTokenTtlSec: 30 * 60,
   refreshTokenTtlDays: 30,

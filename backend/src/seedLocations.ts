@@ -1,36 +1,48 @@
 import { pool } from './db';
-import { districtPlaces, municipalities, places, provinces } from './locationData';
+import { localLevels } from './localLevels';
+import { districtPlaces, places, provinces } from './locationData';
 
-/** Idempotent: safe to re-run after adding rows to locationData.ts. */
+type Row = { name: string; parent: number | null; lat: number | null; lng: number | null };
+
+/** Idempotent: safe to re-run after adding rows. Inserts one level at a time in bulk, so it is quick over a remote connection. */
 export async function seedLocations() {
   const c = await pool.connect();
   try {
     await c.query('BEGIN');
-    const ensure = async (kind: string, name: string, parent: number | null, lat: number | null, lng: number | null) => {
-      const found = await c.query('SELECT id FROM locations WHERE kind=$1 AND name=$2 AND parent_id IS NOT DISTINCT FROM $3', [kind, name, parent]);
-      if (found.rows[0]) return found.rows[0].id as number;
-      const ins = await c.query('INSERT INTO locations (kind,name,parent_id,lat,lng) VALUES ($1,$2,$3,$4,$5) RETURNING id', [kind, name, parent, lat, lng]);
-      return ins.rows[0].id as number;
+    /** Adds the missing rows and returns "name|parentId" -> id for the whole level. */
+    const ensure = async (kind: string, rows: Row[]) => {
+      await c.query(
+        `INSERT INTO locations (kind, name, parent_id, lat, lng)
+         SELECT $1, x.name, x.parent, x.lat, x.lng
+           FROM unnest($2::text[], $3::int[], $4::float8[], $5::float8[]) AS x(name, parent, lat, lng)
+          WHERE NOT EXISTS (SELECT 1 FROM locations l WHERE l.kind = $1 AND l.name = x.name AND l.parent_id IS NOT DISTINCT FROM x.parent)`,
+        [kind, rows.map((r) => r.name), rows.map((r) => r.parent), rows.map((r) => r.lat), rows.map((r) => r.lng)]);
+      const all = await c.query('SELECT id, name, parent_id FROM locations WHERE kind = $1', [kind]);
+      return new Map<string, number>(all.rows.map((r) => [`${r.name}|${r.parent_id ?? ''}`, r.id]));
     };
-    const districtId = new Map<string, number>();
-    for (const [prov, dists] of Object.entries(provinces)) {
-      const pid = await ensure('province', prov, null, null, null);
-      for (const [d, [lat, lng]] of Object.entries(dists)) districtId.set(d, await ensure('district', d, pid, lat, lng));
-    }
-    const muniId = new Map<string, number>();
-    for (const [name, district, lat, lng] of municipalities) {
-      const did = districtId.get(district);
-      if (!did) throw new Error(`Unknown district ${district}`);
-      muniId.set(name, await ensure('municipality', name, did, lat, lng));
-    }
-    for (const [name, muni, lat, lng] of places) {
-      const mid = muniId.get(muni);
-      if (!mid) throw new Error(`Unknown municipality ${muni}`);
-      await ensure('place', name, mid, lat, lng);
-    }
-    for (const [name, district, lat, lng] of districtPlaces) {
-      await ensure('place', name, districtId.get(district)!, lat, lng);
-    }
+
+    const provinceIds = await ensure('province', Object.keys(provinces).map((name) => ({ name, parent: null, lat: null, lng: null })));
+    const districtRows = Object.entries(provinces).flatMap(([prov, ds]) =>
+      Object.entries(ds).map(([name, [lat, lng]]) => ({ name, parent: provinceIds.get(`${prov}|`)!, lat, lng })));
+    const districtIds = await ensure('district', districtRows);
+    const districtId = new Map(districtRows.map((d) => [d.name, districtIds.get(`${d.name}|${d.parent}`)!]));
+    const district = (name: string) => {
+      const id = districtId.get(name);
+      if (!id) throw new Error(`Unknown district ${name}`);
+      return id;
+    };
+
+    const levelIds = await ensure('municipality', localLevels.map(([name, d, lat, lng]) => ({ name, parent: district(d), lat, lng })));
+    const localLevel = (ref: string) => {
+      const [name, d] = ref.split('@');
+      const hits = localLevels.filter((l) => l[0] === name && (!d || l[1] === d));
+      if (hits.length !== 1) throw new Error(`${hits.length ? 'Ambiguous' : 'Unknown'} local level ${ref}`);
+      return levelIds.get(`${name}|${district(hits[0][1])}`)!;
+    };
+    await ensure('place', [
+      ...places.map(([name, level, lat, lng]) => ({ name, parent: localLevel(level), lat, lng })),
+      ...districtPlaces.map(([name, d, lat, lng]) => ({ name, parent: district(d), lat, lng })),
+    ]);
     await c.query('COMMIT');
   } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
 }

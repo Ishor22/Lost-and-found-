@@ -10,6 +10,8 @@ abstract final class AppColors {
   static const text = Color(0xFF111613);
   static const textMuted = Color(0xFF4A524D);
   static const border = Color(0xFFE6EAE7);
+  static const demo = Color(0xFFFFE9B0);
+  static const demoText = Color(0xFF5C4300);
   static const placeholder = Color(0xFFEEF2EF);
 }
 

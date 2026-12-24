@@ -55,6 +55,14 @@ void main() {
     expect(find.text('1 km'), findsOneWidget);
   });
 
+  testWidgets('Only demo listings carry the DEMO label', (tester) async {
+    Widget card(bool demo) => MaterialApp(home: Scaffold(body: ListingCard(listing: Listing.fromJson({...json(), 'isDemo': demo}), onTap: () {})));
+    await tester.pumpWidget(card(true));
+    expect(find.text('DEMO'), findsOneWidget);
+    await tester.pumpWidget(card(false));
+    expect(find.text('DEMO'), findsNothing);
+  });
+
   testWidgets('ListingCard without location shows no distance', (tester) async {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: ListingCard(listing: Listing.fromJson(json(label: null)), onTap: () {}))));
     expect(find.text('Location not specified'), findsOneWidget);
