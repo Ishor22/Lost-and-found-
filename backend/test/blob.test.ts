@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-// The production storage driver is selected by the presence of BLOB_READ_WRITE_TOKEN.
+// The production storage driver is selected by BLOB_STORE_ID or BLOB_READ_WRITE_TOKEN.
 process.env.BLOB_READ_WRITE_TOKEN = 'test-token-not-real';
 const store = new Map<string, number>();
 vi.mock('@vercel/blob', () => ({
@@ -22,6 +22,19 @@ beforeAll(resetDb);
 afterAll(() => pool.end());
 
 describe('Vercel Blob image storage', () => {
+  it('is used for either way Vercel connects a store, and only then', async () => {
+    const driver = async (env: Record<string, string>) => {
+      vi.resetModules(); vi.stubEnv('BLOB_READ_WRITE_TOKEN', ''); vi.stubEnv('BLOB_STORE_ID', '');
+      for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
+      const { config } = await import('../src/config');
+      vi.unstubAllEnvs();
+      return config.storage.driver;
+    };
+    expect(await driver({ BLOB_STORE_ID: 'store_x' })).toBe('blob');
+    expect(await driver({ BLOB_READ_WRITE_TOKEN: 'x' })).toBe('blob');
+    expect(await driver({})).toBe('local');
+  });
+
   it('stores Blob URLs in the database and returns them to clients', async () => {
     const u = await newUser();
     const r = await post(u, { title: 'Blob photo' }, await png());

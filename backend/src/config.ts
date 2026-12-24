@@ -18,7 +18,8 @@ export const config = {
   // Vercel Hobby request bodies are limited to 4.5 MB, so uploads are capped just below that.
   maxImageBytes: 4 * 1024 * 1024,
   storage: {
-    driver: (process.env.BLOB_READ_WRITE_TOKEN ? 'blob' : 'local') as 'blob' | 'local',
+    // Vercel connects a store either by BLOB_STORE_ID (short-lived OIDC credentials, handled by @vercel/blob) or by a long-lived token.
+    driver: (process.env.BLOB_STORE_ID || process.env.BLOB_READ_WRITE_TOKEN ? 'blob' : 'local') as 'blob' | 'local',
     localDir: process.env.UPLOAD_DIR ?? 'uploads',
   },
   nearbyKm: 5,

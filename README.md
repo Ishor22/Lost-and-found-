@@ -65,19 +65,19 @@ Test data: use throw-away accounts/listings; never copy production listings into
 |---|---|
 | Website, REST API (`/api/v1/*`), admin dashboard (`/admin/`) | Vercel project `found-and-lost` (root directory `backend`, API runs as one serverless function: `backend/api/index.ts`) |
 | PostgreSQL | Neon (use the **pooled** `DATABASE_URL`) |
-| Item photos | Vercel Blob (public store; the write token lives only in server env vars) |
+| Item photos | Vercel Blob (public store; write access only on the server) |
 
 Environment variables (Vercel → Project → Settings → Environment Variables):
 
 | Name | Source |
 |---|---|
 | `DATABASE_URL` | added automatically when the Neon integration is connected to the project |
-| `BLOB_READ_WRITE_TOKEN` | added automatically when a Blob store is connected to the project |
+| `BLOB_STORE_ID` (or `BLOB_READ_WRITE_TOKEN` on older stores) | added automatically when a public Blob store is connected to the project; with `BLOB_STORE_ID` the server uses short-lived Vercel OIDC credentials, so there is no write token to leak |
 | `JWT_SECRET` | 32+ random characters (already set as a sensitive variable) |
 | `TRUST_PROXY=1` | set |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | your admin login (12+ characters, mark as Sensitive); only used to create the first admin, delete both afterwards |
 
-Photos are uploaded to the API (multipart, max 4 MB because of Vercel Hobby's 4.5 MB request limit; the apps downscale first), validated and re-encoded with `sharp` (EXIF stripped), then stored with `@vercel/blob` using the server-side token. Blob URLs are stored in PostgreSQL and the images are deleted from Blob when a listing is deleted or its photo is replaced.
+Photos are uploaded to the API (multipart, max 4 MB because of Vercel Hobby's 4.5 MB request limit; the apps downscale first), validated and re-encoded with `sharp` (EXIF stripped), then stored with `@vercel/blob` using server-side credentials. Blob URLs are stored in PostgreSQL and the images are deleted from Blob when a listing is deleted or its photo is replaced.
 
 Deployments: pushing to the repository's production branch deploys automatically (Vercel Git integration). Database changes go through `.github/workflows/migrate-db.yml` (backup → verify → encrypt → migrate → seed); it needs the repository secrets `DATABASE_URL_UNPOOLED` and `BACKUP_PASSPHRASE`. Backups are encrypted because this repository is public.
 

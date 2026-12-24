@@ -4,7 +4,7 @@ import { del, put } from '@vercel/blob';
 import { config } from '../config';
 
 /**
- * Image storage. Production uses Vercel Blob (server-side token only, never sent to clients);
+ * Image storage. Production uses Vercel Blob (server-side credentials only, never sent to clients);
  * local development and tests fall back to a folder on disk.
  * DB columns hold the public URL (Blob) or a relative key (local); url() resolves either.
  */
