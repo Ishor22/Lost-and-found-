@@ -23,7 +23,7 @@ async function api(path, opts = {}) {
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
   const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
-  if (res.status === 401) { signOut(); throw new Error('Session expired'); }
+  if (res.status === 401 && token) { signOut(); throw new Error('Session expired'); }
   if (!res.ok) throw new Error(data.error || 'Request failed');
   return data;
 }

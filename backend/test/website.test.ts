@@ -131,6 +131,7 @@ describe('website', () => {
     const real = (await query('SELECT count(*)::int AS n FROM listings WHERE NOT is_demo'))[0].n;
     const p = await open('/admin/', DESKTOP); p.on('dialog', (d) => d.accept());
     const signIn = async (email: string) => { await p.locator('[name=email]').fill(email); await p.locator('[name=password]').fill('password123'); await p.locator('#loginForm button').click(); };
+    await signIn('nobody@example.com'); await p.getByText('Incorrect email or password').waitFor();
     await signIn(u.email); await p.getByText('not an administrator').waitFor();
     await signIn(admin.email); await p.locator('.stat').first().waitFor();
     await p.getByRole('button', { name: 'Demo listings' }).click();
