@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -7,6 +6,7 @@ import '../models.dart';
 import '../state/browse_state.dart';
 import '../theme.dart';
 import '../utils.dart';
+import '../widgets/app_frame.dart';
 import '../widgets/listing_card.dart';
 import 'listing_detail_page.dart';
 import 'location_picker_page.dart';
@@ -22,7 +22,6 @@ class ListingListPage extends StatefulWidget {
 class _ListingListPageState extends State<ListingListPage> {
   final _scroll = ScrollController();
   final _search = TextEditingController();
-  Timer? _debounce;
   final List<Listing> _items = [];
   int _page = 1, _total = 0;
   bool _loading = false, _loadedOnce = false;
@@ -53,7 +52,6 @@ class _ListingListPageState extends State<ListingListPage> {
   @override
   void dispose() {
     _browse.removeListener(_onBrowseChanged);
-    _debounce?.cancel();
     _scroll.dispose();
     _search.dispose();
     super.dispose();
@@ -124,62 +122,22 @@ class _ListingListPageState extends State<ListingListPage> {
   }
 
   Widget _header(double side) {
-    return Container(
-      color: AppColors.greenDark,
-      padding: EdgeInsets.fromLTRB(side + 18, 10, side + 18, 14),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(_isFound ? 'Found Items' : 'Lost Items',
-            style: const TextStyle(color: Colors.white, fontSize: 38, height: 1.2, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 4),
-        Text(_isFound ? 'Find something that belongs to you.' : 'Search for something you’ve lost.',
-            style: const TextStyle(color: Colors.white, fontSize: 17)),
-        const SizedBox(height: 18),
-        TextField(
-          controller: _search,
-          textInputAction: TextInputAction.search,
-          style: const TextStyle(fontSize: 17, color: AppColors.text),
-          decoration: InputDecoration(
-            filled: true,
-            fillColor: Colors.white,
-            hintText: _isFound ? 'Search found items…' : 'Search lost items…',
-            hintStyle: const TextStyle(fontSize: 17, color: Color(0xFF6A726D)),
-            contentPadding: const EdgeInsets.symmetric(vertical: 15),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
-            prefixIcon: const Padding(padding: EdgeInsets.only(left: 14, right: 12), child: Icon(Icons.search, size: 30, color: AppColors.text)),
-            suffixIcon: _search.text.isEmpty
-                ? null
-                : IconButton(tooltip: 'Clear search', icon: const Icon(Icons.clear), onPressed: () { _debounce?.cancel(); _search.clear(); _reload(); }),
-          ),
-          onChanged: (_) {
-            setState(() {});
-            _debounce?.cancel();
-            _debounce = Timer(const Duration(milliseconds: 400), _reload);
-          },
-          onSubmitted: (_) { _debounce?.cancel(); _reload(); },
-        ),
-      ]),
+    return PageBand(
+      side: side,
+      title: _isFound ? 'Found Items' : 'Lost Items',
+      subtitle: _isFound ? 'Find something that belongs to you.' : 'Search for something you’ve lost.',
+      search: BandSearch(controller: _search, hint: _isFound ? 'Search found items…' : 'Search lost items…', onSearch: _reload),
     );
   }
 
   /// The label always states the order really used: distance needs an area chosen by the user (GPS is never used).
   Widget _sectionRow() {
     final nearby = context.watch<BrowseState>().location != null;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 4, 8, 0),
-      child: Row(children: [
-        Expanded(
-          child: Text(_isFound ? 'Recently Found' : 'Recently Lost',
-              style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700, color: AppColors.text)),
-        ),
-        TextButton(
-          onPressed: _sortSheet,
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (_category != null) const Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.filter_alt, size: 16)),
-            Text(nearby ? 'Nearby first' : 'Newest first', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-            const Icon(Icons.arrow_drop_down),
-          ]),
-        ),
-      ]),
+    return SectionRow(
+      title: _isFound ? 'Recently Found' : 'Recently Lost',
+      choice: nearby ? 'Nearby first' : 'Newest first',
+      filtered: _category != null,
+      onChoose: _sortSheet,
     );
   }
 

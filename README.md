@@ -4,7 +4,7 @@ An Android app (Flutter) and REST backend (Node.js + TypeScript + PostgreSQL) th
 
 ```
 app/       Flutter Android app
-backend/   REST API (Vercel serverless), PostgreSQL migrations, public website (public/) and admin dashboard (public/admin)
+backend/   REST API (Vercel serverless), PostgreSQL migrations, public website (public/) with the admin view (public/admin)
 docs/      Test plan and release checklist
 .github/   CI (tests) and APK build workflows
 ```
@@ -20,7 +20,7 @@ docs/      Test plan and release checklist
 * **Possible matches:** when a listing is created, similar opposite-type listings (name, category, description, recognised location) are suggested to both owners — clearly labelled as suggestions.
 * **Website** with the same green and white design, screens and API as the Android app.
 * **Demo listings:** 10 found and 10 lost examples (`backend/src/demoData.ts`), stored in the database with `is_demo = true` and labelled DEMO everywhere. They have no phone number, cannot be contacted, never match real reports and are not counted as activity. An admin can delete them one by one or use *Demo Listings → Delete all demo listings*, which only ever deletes rows with `is_demo`. Once removed they are not added again. Photos are CC BY 2.0, see `backend/demo/PHOTO_CREDITS.md`.
-* **Admin dashboard** at `/admin/` on the API host (separate page, not part of the app): overview, found/lost listings (hide/show again/status/delete), demo listings, users (suspend/reinstate), reports. It uses the website's stylesheet (`public/site.css`) and helpers (`public/common.js`), so a design change to the website also reaches the admin pages.
+* **One website, one app, one login.** The server returns the account's role. Users get the normal pages; administrators land in the admin view (overview, found/lost listings, demo listings, users, reports) and can switch between *User view* and *Admin view* in the menu or on the account page. The role only selects the screens: every `/api/v1/admin/*` request is checked on the server, and the app never stores the role. Website: `public/admin/admin.js`, fetched only after the server confirmed the role, using the shared `site.css` and `common.js`. App: `lib/screens/admin/`, using the shared widgets in `lib/widgets/`. The old address `/admin` forwards to the website.
 
 ## Security & privacy design
 
@@ -48,7 +48,7 @@ createdb foundlost
 export DATABASE_URL=postgres://postgres:postgres@localhost:5432/foundlost
 npm run migrate && npm run seed:locations && npm run seed:demo
 ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='at-least-12-chars' npm run create-admin
-npm run dev                 # http://localhost:8080  (admin: /admin)
+npm run dev                 # http://localhost:8080  (log in as the admin to see the admin view)
 createdb foundlost_test && npm test   # website tests need Chrome, or CHROME_PATH=/path/to/chromium
 
 # App (Android emulator reaches the host as 10.0.2.2)
@@ -63,7 +63,7 @@ Test data: use throw-away accounts/listings; never copy production listings into
 
 | Piece | Service |
 |---|---|
-| Website, REST API (`/api/v1/*`), admin dashboard (`/admin/`) | Vercel project `found-and-lost` (root directory `backend`, API runs as one serverless function: `backend/api/index.ts`) |
+| Website, REST API (`/api/v1/*`), admin view | Vercel project `found-and-lost` (root directory `backend`, API runs as one serverless function: `backend/api/index.ts`) |
 | PostgreSQL | Neon (use the **pooled** `DATABASE_URL`) |
 | Item photos | Vercel Blob (public store; write access only on the server) |
 

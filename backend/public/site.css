@@ -24,12 +24,12 @@ button{cursor:pointer}
 
 /* Side menu */
 #scrim{position:fixed;inset:0;z-index:6;background:#0000008a;animation:fade .2s}
-#drawer{position:fixed;inset:0 auto 0 0;z-index:7;width:min(75vw,304px);display:flex;flex-direction:column;background:#fff;animation:slide .2s ease-out}
+#drawer{position:fixed;inset:0 auto 0 0;z-index:7;width:min(75vw,304px);display:flex;flex-direction:column;overflow:auto;background:#fff;animation:slide .2s ease-out}
 @keyframes slide{from{transform:translateX(-100%)}}@keyframes fade{from{opacity:0}}
 #drawer .dh{padding:28px 16px 22px;background:var(--green);color:#fff;text-align:center}
 #drawer .dh .i{width:68px;height:68px;margin:0 auto 8px}
 #drawer .dh strong{display:block;font-size:25px;line-height:1.25}#drawer .dh span{font-size:14px}
-#drawer .dl{flex:1;padding:14px 10px;overflow:auto}
+#drawer .dl{flex:1 0 auto;padding:14px 10px}
 #drawer .dl a{display:flex;align-items:center;gap:16px;min-height:56px;margin-bottom:4px;padding:0 14px;border-radius:12px;color:var(--ink);font-size:17px;font-weight:500}
 #drawer .dl a:hover{background:#f5f7f5}
 #drawer .dl .i{width:30px;height:30px}#drawer .dl .tick{margin-left:auto;width:28px;height:28px}

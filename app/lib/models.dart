@@ -45,7 +45,7 @@ class Listing {
     this.eventDate, this.imageUrl, this.thumbUrl, this.distanceKm, this.locationId, this.province, this.district,
     this.municipality, this.place, this.customPlace, this.locationLabel, required this.contactPreference,
     required this.canCall, required this.canMessage, this.phone, this.showPhone, this.removedReason, this.matchScore,
-    this.isDemo = false,
+    this.isDemo = false, this.isHidden = false, this.ownerEmail,
   });
   final String id, type, title, category, description, status, posterName, contactPreference;
   final DateTime createdAt;
@@ -53,6 +53,12 @@ class Listing {
 
   /// Example listing added by the administrator, not a real report.
   final bool isDemo;
+
+  /// Hidden by an administrator. Only the owner and administrators receive this.
+  final bool isHidden;
+
+  /// Only in the admin lists.
+  final String? ownerEmail;
   final String? eventDate, imageUrl, thumbUrl, province, district, municipality, place, customPlace, locationLabel, phone, removedReason;
   final int? locationId;
   final double? distanceKm, matchScore;
@@ -95,7 +101,7 @@ class Listing {
       district: loc['district'], municipality: loc['municipality'], place: loc['place'], customPlace: loc['customPlace'],
       locationLabel: loc['label'], contactPreference: c['preference'] ?? 'message', canCall: c['canCall'] == true,
       canMessage: c['canMessage'] != false, phone: c['phone'], showPhone: c['showPhone'], removedReason: j['removedReason'],
-      matchScore: (j['matchScore'] as num?)?.toDouble(),
+      isHidden: j['removedAt'] != null, ownerEmail: j['ownerEmail'], matchScore: (j['matchScore'] as num?)?.toDouble(),
     );
   }
 }
@@ -137,4 +143,33 @@ class AppNotification {
   factory AppNotification.fromJson(Map<String, dynamic> j) => AppNotification(
       id: j['id'], kind: j['kind'], title: j['title'], body: j['body'] ?? '', listingId: j['listingId'],
       conversationId: j['conversationId'], read: j['read'] == true, createdAt: DateTime.parse(j['createdAt']).toLocal());
+}
+
+/// An account as shown to administrators.
+class AdminUser {
+  AdminUser({required this.id, required this.email, required this.displayName, this.phone, required this.role, required this.suspended,
+    this.suspendedReason, required this.listings, required this.createdAt});
+  final String id, email, displayName, role;
+  final String? phone, suspendedReason;
+  final bool suspended;
+  final int listings;
+  final DateTime createdAt;
+  bool get isAdmin => role == 'admin';
+
+  /// example.com is reserved for tests and can never be a real person's address.
+  bool get isTest => RegExp(r'@example\.(com|org|net)$', caseSensitive: false).hasMatch(email);
+  factory AdminUser.fromJson(Map<String, dynamic> j) => AdminUser(
+      id: j['id'], email: j['email'], displayName: j['displayName'], phone: j['phone'], role: j['role'], suspended: j['suspended'] == true,
+      suspendedReason: j['suspendedReason'], listings: j['listings'] ?? 0, createdAt: DateTime.parse(j['createdAt']).toLocal());
+}
+
+class AdminReport {
+  AdminReport({required this.id, required this.targetType, required this.targetId, this.targetLabel, required this.reason, required this.status,
+    required this.reporterEmail, this.adminNote, required this.createdAt});
+  final String id, targetType, targetId, reason, status, reporterEmail;
+  final String? targetLabel, adminNote;
+  final DateTime createdAt;
+  factory AdminReport.fromJson(Map<String, dynamic> j) => AdminReport(
+      id: j['id'], targetType: j['targetType'], targetId: j['targetId'], targetLabel: j['targetLabel'], reason: j['reason'], status: j['status'],
+      reporterEmail: j['reporterEmail'], adminNote: j['adminNote'], createdAt: DateTime.parse(j['createdAt']).toLocal());
 }

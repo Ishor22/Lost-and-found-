@@ -126,31 +126,80 @@ describe('website', () => {
       }
     }));
   }, 60000);
-  describe('admin panel', () => {
-    const signIn = async (p: Page, email: string) => { await p.locator('[name=email]').fill(email); await p.locator('[name=password]').fill('password123'); await p.locator('#loginForm button').click(); };
-    const adminPage = async (viewport = MOBILE) => { const a = await newAdmin(); const p = await open('/admin/', viewport); await signIn(p, a.email); await p.locator('.tile').first().waitFor(); return p; };
+  describe('admin view (same website, same login)', () => {
+    const signIn = async (p: Page, email: string) => { await p.locator('input[type=email]').fill(email); await p.locator('input[type=password]').fill('password123'); await p.locator('main form button').first().click(); };
+    const h2 = (p: Page, text: string) => p.waitForFunction((t) => document.querySelector('.band h2')?.textContent === t, text);
+    const adminPage = async (viewport = MOBILE) => { const a = await newAdmin(); const p = await open('/#/login', viewport); await signIn(p, a.email); await p.locator('.tile').first().waitFor(); return p; };
     const menu = async (p: Page, name: string) => { await p.locator('#menuBtn').click(); await p.locator('#drawer').getByText(name, { exact: true }).click(); };
     const items = (p: Page, n: number) => p.waitForFunction((x) => document.querySelectorAll('.home-list .list .item').length === x, n);
+    const adminRequests = (p: Page) => { const seen: string[] = []; p.on('request', (r) => { if (/\/admin/.test(new URL(r.url()).pathname)) seen.push(r.url()); }); return seen; };
 
-    it('needs an administrator, and logout really ends access', async () => {
+    it('the one login opens the user view for users and the admin view for administrators', async () => {
       const u = await newUser(); const a = await newAdmin();
-      const p = await open('/admin/#/users');
-      expect(await p.locator('#menuBtn, .item').count()).toBe(0);
-      await signIn(p, 'nobody@example.com'); await p.getByText('Incorrect email or password').waitFor();
-      await signIn(p, u.email); await p.getByText('not an administrator').waitFor();
-      expect(await p.evaluate(() => sessionStorage.length)).toBe(0);
-      await signIn(p, a.email); await p.getByText(a.email).waitFor(); // continues to the page that was asked for
-      await menu(p, 'Logout'); await p.locator('#loginForm').waitFor();
-      expect(await p.evaluate(() => sessionStorage.length)).toBe(0);
-      await p.goto(base + '/admin/#/demo'); await p.locator('#loginForm').waitFor();
-      expect(await p.locator('.item').count()).toBe(0);
+      const p = await open(); const seen = adminRequests(p);
+      await h2(p, 'Found Items'); // visitors
+      await p.locator('#acct').click(); await p.getByText('Log in or create account').click();
+      await signIn(p, u.email); await h2(p, 'Found Items');
+      await p.locator('#menuBtn').click();
+      expect(await p.locator('#drawer .dl a').allTextContents()).toEqual(['Found Item', 'Lost Item']);
+      await p.keyboard.press('Escape'); await p.locator('#acct').click(); await p.getByText('My listings').waitFor();
+      expect(await p.getByText('Admin view').count()).toBe(0);
+      await p.goto(base + '/#/admin/users'); await h2(p, 'Found Items'); // typed address: not for normal users
+      expect(seen).toEqual([]); // not even the admin script is fetched
+      await p.locator('#acct').click(); await p.getByRole('button', { name: 'Log out' }).click(); await h2(p, 'Found Items');
+      await p.goto(base + '/#/login'); await signIn(p, a.email); await h2(p, 'Overview');
+      expect(new URL(p.url()).pathname).toBe('/');
+      await p.goto(base + '/'); await h2(p, 'Overview'); // the plain address opens the admin view again
+    });
+    it('an administrator can switch to the user view and back; a reload keeps the view', async () => {
+      const p = await adminPage();
+      await menu(p, 'User view'); await h2(p, 'Found Items');
+      await p.reload(); await h2(p, 'Found Items');
+      await menu(p, 'Lost Item'); await h2(p, 'Lost Items');
+      await p.locator('#acct').click(); await p.getByText('Report Found Item').waitFor(); // everything a user has
+      await p.locator('main').getByText('Admin view').click(); await h2(p, 'Overview');
+      await p.locator('#acct').click(); await p.locator('main').getByText('User view').click(); await h2(p, 'Found Items');
+      await menu(p, 'Admin view'); await h2(p, 'Overview');
+    });
+    it('a role changed in the browser gives nothing: the server decides', async () => {
+      const u = await newUser(); const p = await open(); await login(p, u.email); const seen = adminRequests(p);
+      await p.evaluate(() => localStorage.setItem('fl_user', JSON.stringify({ ...JSON.parse(localStorage.getItem('fl_user')!), role: 'admin' })));
+      await p.goto(base + '/#/admin/users'); await p.reload(); await h2(p, 'Found Items');
+      expect(seen).toEqual([]);
+      expect(await p.evaluate(() => JSON.parse(localStorage.getItem('fl_user')!).role)).toBe('user');
+      expect(await p.evaluate(async () => (await fetch('/api/v1/admin/users', { headers: { Authorization: 'Bearer ' + localStorage.getItem('fl_access') } })).status)).toBe(403);
+    });
+    it('an administrator who loses the role is moved to the user view', async () => {
+      const a = await newAdmin(); const p = await open('/#/login'); await signIn(p, a.email); await h2(p, 'Overview');
+      await query("UPDATE users SET role='user' WHERE email=$1", [a.email]);
+      await menu(p, 'Users'); await h2(p, 'Found Items');
+      expect(await p.locator('.person').count()).toBe(0);
+    });
+    it('logout ends access; admin pages ask for the login and then continue', async () => {
+      const p = await adminPage(); await menu(p, 'Logout'); await h2(p, 'Found Items');
+      expect(await p.evaluate(() => [localStorage.getItem('fl_access'), localStorage.getItem('fl_refresh'), sessionStorage.getItem('fl_view')])).toEqual([null, null, null]);
+      const a = await newAdmin();
+      await p.goto(base + '/#/admin/users'); await signIn(p, a.email); await h2(p, 'Users');
+      await p.getByText(a.email).waitFor();
     });
     it('an expired session returns to the login page with a message', async () => {
-      const p = await adminPage(); await p.evaluate(() => sessionStorage.setItem('fl_admin_token', 'expired')); await p.reload();
-      await p.getByText('Session expired').waitFor(); expect(await p.locator('#loginForm').isVisible()).toBe(true);
+      const p = await adminPage(); await p.evaluate(() => { localStorage.setItem('fl_access', 'expired'); localStorage.setItem('fl_refresh', 'expired'); }); await p.reload();
+      await p.getByText('Session expired').waitFor(); expect(await p.locator('input[type=password]').isVisible()).toBe(true);
+    });
+    it('the old /admin address leads to the same website', async () => {
+      const p = await adminPage();
+      await p.goto(base + '/admin/#/users'); await h2(p, 'Users');
+      const visitor = await open('/admin/'); await visitor.locator('input[type=password]').waitFor();
+      expect(new URL(visitor.url()).pathname + new URL(visitor.url()).hash).toBe('/#/login');
+    });
+    it('user features work for an administrator in the user view', async () => {
+      const owner = await newUser('Owner'); const l = (await post(owner, { type: 'found', title: 'Admin chat item' })).body.listing;
+      const p = await adminPage(); await menu(p, 'User view'); await h2(p, 'Found Items');
+      await p.goto(base + '/#/item/' + l.id); await p.locator('.info button.btn', { hasText: 'Message' }).click();
+      await p.locator('textarea').fill('Hello'); await p.getByRole('button', { name: 'Send' }).click(); await p.locator('.bubble.mine').waitFor();
     });
     it('uses the same header, title band, cards and menu as the website', async () => {
-      const [site, p] = [await open(), await adminPage()]; await p.goto(base + '/admin/#/found'); await cards(p).first().waitFor();
+      const [site, p] = [await open(), await adminPage()]; await p.goto(base + '/#/admin/found'); await h2(p, 'Found Listings'); await cards(p).first().waitFor();
       await p.mouse.move(0, 0); // no hover colours
       const look = (x: Page) => x.evaluate(() => ['#bar', '#bar h1', '.band', '.band h2', '.band p', '.search input', '.sec h3', '.sort', '.item', '.pic', '.item .t', '#tabs', '#tabs a[aria-current]'].map((s) => {
         const c = getComputedStyle(document.querySelector(s)!); const r = document.querySelector(s)!.getBoundingClientRect();
@@ -158,7 +207,7 @@ describe('website', () => {
       }));
       expect(await look(p)).toEqual(await look(site));
       await p.locator('#menuBtn').click();
-      expect(await p.locator('#drawer .dl a').allTextContents()).toEqual(['Overview', 'Found Listings', 'Lost Listings', 'Demo Listings', 'Users', 'Reports', 'Logout']);
+      expect(await p.locator('#drawer .dl a').allTextContents()).toEqual(['Overview', 'Found Listings', 'Lost Listings', 'Demo Listings', 'Users', 'Reports', 'User view', 'Logout']);
     });
     it('finds a listing, shows its photo and details, and hides, closes and deletes it', async () => {
       const u = await newUser('Seller');
@@ -200,7 +249,7 @@ describe('website', () => {
       await Promise.all([{ width: 320, height: 640 }, MOBILE, { width: 820, height: 1180 }, DESKTOP].map(async (v) => {
         const p = await adminPage(v);
         for (const h of ['overview', 'found', 'lost', 'demo', 'users', 'reports', 'account']) {
-          await p.goto(base + '/admin/#/' + h); await p.waitForLoadState('networkidle');
+          await p.goto(base + '/#/admin/' + h); await p.waitForLoadState('networkidle');
           expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${v.width} ${h}`).toBeLessThanOrEqual(0);
         }
       }));

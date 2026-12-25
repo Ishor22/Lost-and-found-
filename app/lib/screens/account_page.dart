@@ -97,6 +97,13 @@ class _AccountPageState extends State<AccountPage> {
           const SizedBox(height: 8),
           _postButtons(),
           const SizedBox(height: 8),
+          if (u.isAdmin)
+            ListTile(
+              leading: const Icon(Icons.verified_user_outlined, color: AppColors.green),
+              title: const Text('Admin view'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => auth.showAdminView(true),
+            ),
           ListTile(
             leading: const Icon(Icons.notifications_outlined, color: AppColors.green),
             title: const Text('Notifications'),

@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +7,7 @@ import '../models.dart';
 import '../state/browse_state.dart';
 import '../theme.dart';
 import '../utils.dart';
+import '../widgets/detail_parts.dart';
 import '../widgets/listing_card.dart';
 import 'chat_page.dart';
 import 'post_listing_page.dart';
@@ -135,48 +134,9 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
           const SizedBox(width: 4),
         ],
       ),
-      body: LayoutBuilder(builder: (context, box) {
-        // Wide screens show the photo beside the details, phones in portrait show it on top.
-        if (box.maxWidth >= 600 && box.maxWidth > box.maxHeight) {
-          return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (l.imageUrl != null) SizedBox(width: box.maxWidth * 0.43, child: _photo(l)),
-            Expanded(child: SafeArea(top: false, left: l.imageUrl == null, child: SingleChildScrollView(child: _details(l)))),
-          ]);
-        }
-        return SingleChildScrollView(
-          child: SafeArea(
-            top: false,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (l.imageUrl != null) SizedBox(height: math.min(box.maxWidth * 0.8, box.maxHeight * 0.5), child: _photo(l)),
-              _details(l),
-            ]),
-          ),
-        );
-      }),
+      body: DetailLayout(listing: l, details: _details(l)),
     );
   }
-
-  Widget _photo(Listing l) => Semantics(
-        button: true,
-        label: 'Photo of ${l.title}, open full screen',
-        child: GestureDetector(
-          onTap: () => showDialog(
-            context: context,
-            builder: (ctx) => Dialog.fullscreen(
-              child: Stack(children: [
-                InteractiveViewer(child: Center(child: CachedNetworkImage(imageUrl: l.imageUrl!))),
-                Positioned(top: 8, right: 8, child: SafeArea(child: IconButton.filledTonal(tooltip: 'Close', icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)))),
-              ]),
-            ),
-          ),
-          child: CachedNetworkImage(
-            imageUrl: l.imageUrl!,
-            fit: BoxFit.cover,
-            placeholder: (_, _) => const ColoredBox(color: AppColors.placeholder),
-            errorWidget: (_, _, _) => const ColoredBox(color: AppColors.placeholder, child: Icon(Icons.broken_image_outlined, size: 40)),
-          ),
-        ),
-      );
 
   Widget _details(Listing l) {
     final t = Theme.of(context);
@@ -198,8 +158,8 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
           ),
         ],
         const SizedBox(height: 12),
-        _row(Icons.location_on, [l.detailLocation ?? 'Location not specified', if (distance != null) distance.startsWith('<') ? distance : '~$distance'].join(' • ')),
-        if (l.eventDate != null) _row(Icons.calendar_month, '${l.isLost ? 'Lost' : 'Found'}: ${DateFormat.yMMMd().format(DateTime.parse(l.eventDate!))}'),
+        FactRow(Icons.location_on, [l.detailLocation ?? 'Location not specified', if (distance != null) distance.startsWith('<') ? distance : '~$distance'].join(' • ')),
+        if (l.eventDate != null) FactRow(Icons.calendar_month, '${l.isLost ? 'Lost' : 'Found'}: ${DateFormat.yMMMd().format(DateTime.parse(l.eventDate!))}'),
         const SizedBox(height: 4),
         Text(l.description.isEmpty ? 'No description provided.' : l.description, style: const TextStyle(fontSize: 16, height: 1.45, color: AppColors.textMuted)),
         if (l.removedReason != null)
@@ -267,13 +227,4 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
       ],
     ]);
   }
-
-  Widget _row(IconData icon, String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, size: 22, color: AppColors.green),
-          const SizedBox(width: 10),
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 16, height: 1.35, color: AppColors.text))),
-        ]),
-      );
 }

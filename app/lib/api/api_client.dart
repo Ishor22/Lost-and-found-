@@ -27,6 +27,9 @@ class ApiClient {
   Future<bool>? _refreshing;
   void Function()? onSessionExpired;
 
+  /// Called when the server refuses an action for this account's role.
+  void Function()? onForbidden;
+
   Future<void> loadTokens() async {
     _access = await _storage.read(key: 'access');
     _refresh = await _storage.read(key: 'refresh');
@@ -104,6 +107,7 @@ class ApiClient {
         await clearTokens();
         onSessionExpired?.call();
       }
+      if (res.statusCode == 403 && body['code'] == 'forbidden') onForbidden?.call();
       throw ApiException(body['error'] ?? 'Something went wrong (${res.statusCode})',
           code: body['code'], status: res.statusCode);
     }

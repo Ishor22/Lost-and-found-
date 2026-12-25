@@ -25,7 +25,7 @@
 
 /* People and reports */
 .who{flex:none;width:52px;height:52px;border-radius:50%;background:var(--badge);color:var(--green-dark);font:700 21px/52px Roboto,sans-serif;text-align:center}
-.person{align-items:center;padding:12px}
+.person{align-items:center;padding:12px}.person .t{flex-wrap:wrap}.person .t>span:first-child{flex:1 0 auto;max-width:100%}
 .reason{margin:4px 0;overflow-wrap:anywhere}
 .report{display:block;padding:14px}.report .btn{min-height:48px}
 .info h2 .pill{display:inline-block;margin-left:8px;vertical-align:middle}

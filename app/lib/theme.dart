@@ -13,6 +13,8 @@ abstract final class AppColors {
   static const demo = Color(0xFFFFE9B0);
   static const demoText = Color(0xFF5C4300);
   static const placeholder = Color(0xFFEEF2EF);
+  static const danger = Color(0xFFBA1A1A);
+  static const dangerLight = Color(0xFFFDECEA);
 }
 
 ThemeData appTheme() {

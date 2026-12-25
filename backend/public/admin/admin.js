@@ -1,8 +1,8 @@
 'use strict';
-// Admin panel. Same look and building blocks as the website (site.css, common.js); only the functions differ.
+// Admin pages of the website, all under #/admin/. app.js fetches this file after the server has confirmed the role.
+// They use the website's own login, session, router and building blocks; only the functions differ.
 // Hiding pages here is only for convenience: every /admin request is checked on the server.
-let token = sessionStorage.getItem('fl_admin_token');
-
+{
 Object.assign(ICONS, {
   overview: 'M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z',
   people: 'M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z',
@@ -12,19 +12,6 @@ Object.assign(ICONS, {
   trash: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',
   mail: 'M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z',
 });
-
-async function api(path, { method = 'GET', body } = {}) {
-  let res;
-  try {
-    res = await fetch(API + path, { method, body: body && JSON.stringify(body),
-      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) } });
-  } catch { throw new Error('Cannot reach the server. Check your internet connection.'); }
-  const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
-  if (res.status === 401 && token) { signOut('Session expired. Please log in again.'); throw new Error('Session expired'); }
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
-  return data;
-}
-function signOut(message = '') { token = null; sessionStorage.removeItem('fl_admin_token'); people.clear(); emails.clear(); loginPage(message); }
 
 // Details already seen in a list (the server has no page for a single user, and listings do not carry the owner's email).
 const people = new Map(), emails = new Map();
@@ -55,82 +42,32 @@ function choose(label, options, current, onPick) {
 /** Button that runs `fn`, shows any error, and can be used again unless the page changed. */
 const act = (label, cls, fn) => el('button', { class: 'btn ' + cls, onclick: async (e) => {
   const b = e.currentTarget; b.disabled = true;
-  try { await fn(); } catch (er) { if (token) toast(er.message); }
+  try { await fn(); } catch (er) { if (loggedIn()) toast(er.message); }
   b.disabled = false;
 } }, label);
 
 // ---- frame --------------------------------------------------------------------------
 const MENU = [['overview', 'Overview', 'overview'], ['found', 'Found Listings', 'cube'], ['lost', 'Lost Listings', 'search'], ['demo', 'Demo Listings', 'demo'], ['users', 'Users', 'people'], ['reports', 'Reports', 'flag']];
-function drawChrome(section, title) {
-  const link = ([k, label, ic]) => el('a', { href: '#/' + k, 'aria-current': k === section ? 'page' : null }, icon(k === 'found' && k !== section ? 'cubeOutline' : ic), label, k === section ? icon('check', 'tick') : null);
-  drawDrawer('Admin Panel', [...MENU.map(link), el('a', { href: '#/logout' }, icon('logout'), 'Logout')]);
-  const tab = (k, label, kids) => el('a', { href: '#/' + k, 'aria-current': k === section ? 'page' : null }, kids(k === section, label));
+function adminFrame(path, title) {
+  const section = MENU.find(([k]) => path === '/admin/' + k)?.[0];
+  const link = ([k, label, ic]) => el('a', { href: '#/admin/' + k, 'aria-current': k === section ? 'page' : null }, icon(k === 'found' && k !== section ? 'cubeOutline' : ic), label, k === section ? icon('check', 'tick') : null);
+  drawDrawer('Admin Panel', [...MENU.map(link),
+    el('a', { href: '#/found', onclick: () => switchView('user') }, icon('account'), 'User view'),
+    el('a', { href: '#/logout' }, icon('logout'), 'Logout')]);
+  const tab = (k, label, kids) => el('a', { href: '#/admin/' + k, 'aria-current': k === section ? 'page' : null }, kids(k === section, label));
   $('#tabs').hidden = !['found', 'lost'].includes(section);
   $('#tabs').replaceChildren(
     tab('found', 'Found Listings', (on, l) => [icon(on ? 'cube' : 'cubeOutline'), l]),
     tab('lost', 'Lost Listings', (on, l) => [on ? icon('search') : null, l, icon('arrow', 'arrow')]));
-  $('#bar').className = section ? 'home' : '';
-  if (section) {
-    $('#bar').replaceChildren(
-      el('button', { id: 'menuBtn', class: 'ib', 'aria-label': 'Menu', 'aria-expanded': 'false', onclick: () => setDrawer(true) }, icon('menu')),
-      el('h1', {}, 'FOUND & LOST'),
-      el('a', { id: 'acct', class: 'ib', href: '#/account', 'aria-label': 'My account' }, icon('account')));
-  } else backBar(title, () => (visited > 1 ? history.back() : go('#/overview')));
+  if (section) homeBar('#/admin/account'); else pageBar(title, [], () => (visited > 1 ? history.back() : go('#/admin/overview')));
+  return section || !['My account', 'User'].includes(title) ? '' : 'page';
 }
-function backBar(title, onBack) {
-  $('#bar').className = '';
-  $('#bar').replaceChildren(el('button', { class: 'ib', 'aria-label': 'Back', onclick: onBack }, icon('back')), el('h1', {}, title));
-}
+const adminRoute = (re, title, fn) => route(re, title, fn, adminFrame);
 const band = (title, sub, ...more) => el('div', { class: 'band' }, el('h2', {}, title), el('p', {}, sub), more);
 const empty = (ic, text) => el('div', { class: 'center' }, icon(ic), text);
 
-function loginPage(message = '') {
-  ++turn; setDrawer(false); document.querySelectorAll('dialog').forEach((d) => d.remove());
-  $('#tabs').hidden = true; $('#drawer').replaceChildren();
-  backBar('Admin log in', () => { location.href = '/'; });
-  const err = el('p', { id: 'loginError', class: 'error', role: 'alert' }, message);
-  const email = el('input', { name: 'email', type: 'email', autocomplete: 'username', required: true }), pw = el('input', { name: 'password', type: 'password', autocomplete: 'current-password', required: true });
-  const b = el('button', { class: 'btn primary block', type: 'submit' }, 'Log in');
-  const form = tieLabels(el('form', { id: 'loginForm', novalidate: true }, el('label', {}, 'Email'), email, el('label', {}, 'Password'), pw, err, b));
-  form.addEventListener('submit', async (e) => {
-    e.preventDefault(); err.textContent = ''; b.disabled = true;
-    try {
-      const r = await api('/auth/login', { method: 'POST', body: { email: email.value.trim(), password: pw.value } });
-      if (r.user.role !== 'admin') throw new Error('This account is not an administrator');
-      token = r.accessToken; sessionStorage.setItem('fl_admin_token', token); render();
-    } catch (er) { err.textContent = er.message; b.disabled = false; }
-  });
-  $('#view').replaceChildren(el('div', { class: 'page' }, el('p', { class: 'muted' }, 'For administrators of Found & Lost.'), form));
-  window.scrollTo(0, 0);
-}
-
-// ---- router ----------------------------------------------------------------------------
-const routes = []; let visited = 0, turn = 0;
-const route = (re, title, fn) => routes.push([re, title, fn]);
-const go = (h) => { location.hash = h; };
-async function render() {
-  const path = location.hash.slice(1) || '/overview';
-  if (path === '/logout') { history.replaceState(null, '', '#/overview'); return signOut(); }
-  if (!token) return loginPage();
-  setDrawer(false); document.querySelectorAll('dialog').forEach((d) => d.remove());
-  for (const [re, title, fn] of routes) {
-    const m = path.match(re);
-    if (!m) continue;
-    const mine = ++turn; // a slow page must not overwrite the one opened after it
-    const section = MENU.find(([k]) => path === '/' + k)?.[0];
-    drawChrome(section, title);
-    const v = el('div', { class: section || !['My account', 'User'].includes(title) ? '' : 'page' }, el('div', { class: 'center muted' }, 'Loading…'));
-    $('#view').replaceChildren(v); window.scrollTo(0, 0);
-    try { await fn(v, ...m.slice(1)); }
-    catch (e) { if (mine === turn) v.replaceChildren(el('div', { class: 'center' }, el('p', { class: 'error' }, e.message), el('button', { class: 'btn', onclick: render }, 'Try again'))); }
-    return;
-  }
-  location.replace('#/overview');
-}
-window.addEventListener('hashchange', () => { visited++; render(); });
-
 // ---- overview --------------------------------------------------------------------------
-route(/^\/overview$/, '', async (v) => {
+adminRoute(/^\/admin\/overview$/, '', async (v) => {
   const { stats: s } = await api('/admin/stats');
   const tile = (href, ic, label, note, n) => el('a', { class: 'item tile', href }, el('div', { class: 'pic' }, icon(ic)),
     el('div', { class: 'body' }, el('div', { class: 't' }, el('span', {}, label)), el('div', { class: 'd' }, note)), el('div', { class: 'n' }, n));
@@ -139,11 +76,11 @@ route(/^\/overview$/, '', async (v) => {
     band('Overview', 'Manage listings and users.'),
     el('div', { class: 'sec plain' }, el('h3', {}, 'Manage')),
     el('div', { class: 'home-list' }, el('div', { class: 'tiles' },
-      tile('#/found', 'cube', 'Found Listings', 'Posted by users', s.found_total),
-      tile('#/lost', 'search', 'Lost Listings', 'Posted by users', s.lost_total),
-      tile('#/demo', 'demo', 'Demo Listings', `${s.demo_found} found, ${s.demo_lost} lost`, s.demo_found + s.demo_lost),
-      tile('#/users', 'people', 'Users', s.suspended_users ? `${s.suspended_users} suspended` : 'Registered accounts', s.users),
-      tile('#/reports', 'flag', 'Reports', 'Waiting for review', s.open_reports))),
+      tile('#/admin/found', 'cube', 'Found Listings', 'Posted by users', s.found_total),
+      tile('#/admin/lost', 'search', 'Lost Listings', 'Posted by users', s.lost_total),
+      tile('#/admin/demo', 'demo', 'Demo Listings', `${s.demo_found} found, ${s.demo_lost} lost`, s.demo_found + s.demo_lost),
+      tile('#/admin/users', 'people', 'Users', s.suspended_users ? `${s.suspended_users} suspended` : 'Registered accounts', s.users),
+      tile('#/admin/reports', 'flag', 'Reports', 'Waiting for review', s.open_reports))),
     el('div', { class: 'sec plain' }, el('h3', {}, 'User listings')),
     el('div', { class: 'home-list' }, el('div', { class: 'facts' },
       fact('Active', s.active_listings), fact('Returned to owner', s.returned_listings), fact('Hidden by an admin', s.removed_listings), fact('New in the last 7 days', s.listings_last_7_days))));
@@ -185,12 +122,12 @@ async function removeListing(l) {
   if (sure === null) return false;
   await api('/listings/' + l.id, { method: 'DELETE' }); toast('Listing deleted.'); return true;
 }
-route(/^\/(found|lost|demo|all)(?:\/(.+))?$/, 'Listings', async (v, kind, owner) => {
+adminRoute(/^\/admin\/(found|lost|demo|all)(?:\/(.+))?$/, 'Listings', async (v, kind, owner) => {
   const [title, sub, recent, filter] = LISTS[kind];
   const state = { q: owner ? decodeURIComponent(owner) : '', status: '' };
   const p = pager(async (page) => (await api('/admin/listings' + qs({ ...filter, q: state.q, status: state.status, page }))).items, (l) => {
     emails.set(l.id, l.ownerEmail);
-    const c = card(l, { status: true, note: l.isDemo ? null : `${ago(l.createdAt)} · ${l.ownerEmail}` });
+    const c = card(l, { status: true, note: l.isDemo ? null : `${ago(l.createdAt)} · ${l.ownerEmail}`, base: '#/admin/item/' });
     return kind !== 'demo' ? c : el('div', { class: 'row' }, c, el('button', { class: 'trash', 'aria-label': 'Delete ' + l.title, onclick: async (e) => {
       const b = e.currentTarget; b.disabled = true;
       try { if (await removeListing(l)) return p.load(); } catch (er) { toast(er.message); } b.disabled = false; } }, icon('trash')));
@@ -209,7 +146,7 @@ route(/^\/(found|lost|demo|all)(?:\/(.+))?$/, 'Listings', async (v, kind, owner)
   await p.load();
 });
 
-route(/^\/item\/([0-9a-f-]{36})$/, 'Item Details', async (v, id) => {
+adminRoute(/^\/admin\/item\/([0-9a-f-]{36})$/, 'Item Details', async (v, id) => {
   const { listing: l } = await api('/listings/' + id);
   if (!document.contains(v)) return;
   const kind = l.type === 'lost' ? 'Lost' : 'Found', phone = l.contact.phone, email = emails.get(l.id);
@@ -218,7 +155,7 @@ route(/^\/item\/([0-9a-f-]{36})$/, 'Item Details', async (v, id) => {
     const reason = await ask({ title: 'Hide this listing?', text: 'It disappears from the website. The owner sees your reason.', input: 'Reason', min: 3, ok: 'Hide', danger: true });
     if (reason !== null) await post('remove', { remove: true, reason }, 'Listing hidden.')();
   };
-  const del = act('Delete listing', 'danger block', async () => { if (await removeListing(l)) (visited > 1 ? history.back() : go('#/' + (l.isDemo ? 'demo' : l.type))); });
+  const del = act('Delete listing', 'danger block', async () => { if (await removeListing(l)) (visited > 1 ? history.back() : go('#/admin/' + (l.isDemo ? 'demo' : l.type))); });
   const fact = (ic, text) => el('div', { class: 'fact' }, icon(ic), el('span', {}, text));
   v.className = 'detail' + (l.imageUrl ? ' has-photo' : '');
   v.replaceChildren(
@@ -247,20 +184,20 @@ route(/^\/item\/([0-9a-f-]{36})$/, 'Item Details', async (v, id) => {
 const isTest = (u) => /@example\.(com|org|net)$/i.test(u.email);
 const tags = (u) => [u.role === 'admin' ? el('span', { class: 'pill' }, 'admin') : null, u.suspended ? el('span', { class: 'pill bad' }, 'suspended') : null, isTest(u) ? el('span', { class: 'pill grey' }, 'test') : null];
 const initial = (u) => el('div', { class: 'who', 'aria-hidden': 'true' }, (u.displayName.trim()[0] || '?').toUpperCase());
-route(/^\/users$/, '', async (v) => {
+adminRoute(/^\/admin\/users$/, '', async (v) => {
   let q = '';
   const p = pager(async (page) => (await api('/admin/users' + qs({ q, page }))).items, (u) => {
     people.set(u.id, u);
-    return el('a', { class: 'item person', href: '#/user/' + u.id }, initial(u), el('div', { class: 'body' },
+    return el('a', { class: 'item person', href: '#/admin/user/' + u.id }, initial(u), el('div', { class: 'body' },
       el('div', { class: 't' }, el('span', {}, u.displayName), tags(u)), el('div', { class: 'd note' }, u.email), el('div', { class: 'd note' }, `${plural(u.listings, 'listing')} · joined ${day(u.createdAt)}`)));
   }, () => empty('people', 'No users found.'));
   v.replaceChildren(band('Users', 'People with an account.', searchBox('Search name or email…', '', (s) => { q = s; p.load(); })),
     el('div', { class: 'sec plain' }, el('h3', {}, 'Newest accounts')), el('div', { class: 'home-list' }, p.list, p.more));
   await p.load();
 });
-route(/^\/user\/([0-9a-f-]{36})$/, 'User', async (v, id) => {
+adminRoute(/^\/admin\/user\/([0-9a-f-]{36})$/, 'User', async (v, id) => {
   const u = people.get(id);
-  if (!u) return location.replace('#/users'); // opened directly: pick the person from the list
+  if (!u) return location.replace('#/admin/users'); // opened directly: pick the person from the list
   const set = async (suspended, reason) => { await api(`/admin/users/${id}/suspend`, { method: 'POST', body: { suspended, ...(reason ? { reason } : {}) } }); Object.assign(u, { suspended, suspendedReason: reason || null }); toast(suspended ? 'Account suspended.' : 'Account reinstated.'); render(); };
   const fact = (ic, text) => el('div', { class: 'fact' }, icon(ic), el('span', {}, text));
   v.className = 'detail';
@@ -268,21 +205,21 @@ route(/^\/user\/([0-9a-f-]{36})$/, 'User', async (v, id) => {
     fact('mail', u.email), u.phone ? fact('call', u.phone) : null, fact('calendar', 'Joined ' + day(u.createdAt)), fact('cubeOutline', plural(u.listings, 'listing')),
     isTest(u) ? el('p', { class: 'notice' }, 'This address can only belong to a test account.') : null,
     u.suspended ? el('p', { class: 'error' }, 'Suspended' + (u.suspendedReason ? ': ' + u.suspendedReason : '')) : null,
-    u.listings ? el('a', { class: 'btn primary block', href: '#/all/' + encodeURIComponent(u.email) }, 'View listings') : null,
+    u.listings ? el('a', { class: 'btn primary block', href: '#/admin/all/' + encodeURIComponent(u.email) }, 'View listings') : null,
     u.role === 'admin' ? el('p', { class: 'muted' }, 'Administrator accounts cannot be suspended.')
       : u.suspended ? act('Reinstate account', 'block', () => set(false))
       : act('Suspend account', 'warn block', async () => { const reason = await ask({ title: `Suspend ${u.displayName}?`, text: 'They are logged out and cannot use their account until you reinstate it.', input: 'Reason (optional)', ok: 'Suspend', danger: true }); if (reason !== null) await set(true, reason); })));
 });
 
 // ---- reports ---------------------------------------------------------------------------
-route(/^\/reports$/, '', async (v) => {
+adminRoute(/^\/admin\/reports$/, '', async (v) => {
   const names = { open: 'Open', resolved: 'Resolved', dismissed: 'Dismissed' }; let status = 'open';
   const list = el('div', { class: 'list' });
   const done = async (r, body, msg) => { await api(`/admin/reports/${r.id}/resolve`, { method: 'POST', body }); toast(msg); await load(); };
   const load = async () => {
     const { items } = await api('/admin/reports?status=' + status);
     list.replaceChildren(items.length ? items.map((r) => el('div', { class: 'item report' },
-      el('div', { class: 't' }, r.targetType === 'listing' && r.targetLabel ? el('a', { href: '#/item/' + r.targetId }, r.targetLabel) : el('span', {}, r.targetLabel || 'Deleted ' + r.targetType), el('span', { class: 'pill grey' }, r.targetType)),
+      el('div', { class: 't' }, r.targetType === 'listing' && r.targetLabel ? el('a', { href: '#/admin/item/' + r.targetId }, r.targetLabel) : el('span', {}, r.targetLabel || 'Deleted ' + r.targetType), el('span', { class: 'pill grey' }, r.targetType)),
       el('p', { class: 'reason' }, r.reason), el('div', { class: 'd' }, `Reported by ${r.reporterEmail} · ${ago(r.createdAt)}`),
       r.adminNote ? el('div', { class: 'd' }, 'Note: ' + r.adminNote) : null,
       r.status === 'open' ? el('div', { class: 'two gap' },
@@ -295,11 +232,10 @@ route(/^\/reports$/, '', async (v) => {
 });
 
 // ---- account ---------------------------------------------------------------------------
-route(/^\/account$/, 'My account', async (v) => {
+adminRoute(/^\/admin\/account$/, 'My account', async (v) => {
   const { user: u } = await api('/auth/me');
   v.replaceChildren(el('div', { class: 'me' }, el('i', {}, u.displayName[0].toUpperCase()), el('div', {}, u.displayName, el('div', { class: 'muted' }, u.email))),
-    el('a', { class: 'link', href: '/' }, icon('cube'), 'Open the website', icon('chevron', 'end')),
-    el('button', { class: 'btn block far', onclick: () => signOut() }, 'Log out'));
+    el('a', { class: 'link', href: '#/found', onclick: () => switchView('user') }, icon('cube'), 'User view', icon('chevron', 'end')),
+    el('a', { class: 'btn block far', href: '#/logout' }, 'Log out'));
 });
-
-visited = 1; render();
+}

@@ -4,7 +4,7 @@
 const store = {
   get access() { return localStorage.getItem('fl_access'); }, get refresh() { return localStorage.getItem('fl_refresh'); },
   set(a, r) { localStorage.setItem('fl_access', a); localStorage.setItem('fl_refresh', r); },
-  clear() { localStorage.removeItem('fl_access'); localStorage.removeItem('fl_refresh'); localStorage.removeItem('fl_user'); },
+  clear() { localStorage.removeItem('fl_access'); localStorage.removeItem('fl_refresh'); localStorage.removeItem('fl_user'); sessionStorage.removeItem('fl_view'); },
   get user() { try { return JSON.parse(localStorage.getItem('fl_user')); } catch { return null; } },
   set user(u) { localStorage.setItem('fl_user', JSON.stringify(u)); },
   get from() { try { return JSON.parse(localStorage.getItem('fl_from')); } catch { return null; } },
@@ -31,21 +31,52 @@ async function api(path, { method = 'GET', body, form, retry = true } = {}) {
   catch { throw new Error('Cannot reach the server. Check your internet connection.'); }
   if (res.status === 401 && retry && store.refresh && (await refreshTokens())) return api(path, { method, body, form, retry: false });
   const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
-  if (res.status === 401 && store.refresh) { store.clear(); updateChrome(); }
+  if (res.status === 401 && store.refresh) {
+    store.clear(); updateChrome();
+    if (inAdmin()) { sessionStorage.setItem('fl_after', location.hash); sessionStorage.setItem('fl_msg', 'Session expired. Please log in again.'); location.replace('#/login'); }
+  }
+  if (res.status === 403 && data.code === 'forbidden' && inAdmin()) checkRole(); // no longer an administrator
   if (!res.ok) { const e = new Error(data.error || `Request failed (${res.status})`); e.status = res.status; throw e; }
   return data;
 }
 const loggedIn = () => !!store.access && !!store.user;
+
+// ---- roles: one website, one login. Administrators get the admin pages (admin/admin.js) ---------------
+// The role only decides which pages are drawn. Every admin request is checked again on the server.
+const isAdmin = () => loggedIn() && store.user.role === 'admin';
+const inAdmin = () => /^#\/admin(\/|$)/.test(location.hash);
+const userView = () => sessionStorage.getItem('fl_view') === 'user';
+function switchView(to) { sessionStorage.setItem('fl_view', to); go(to === 'user' ? '#/found' : '#/admin/overview'); }
+/** Asks the server who is logged in; the page is drawn again when the role is not what the browser remembered. */
+async function checkRole() {
+  if (!loggedIn()) return false;
+  const before = store.user.role;
+  try { store.user = (await api('/auth/me')).user; } catch (e) { if (loggedIn() && e.status !== 403) throw e; if (before === 'admin') store.clear(); return false; }
+  if (store.user.role !== before) render();
+  return isAdmin();
+}
+let adminPages; // the admin pages are only fetched once the server has confirmed the role
+const loadAdminPages = () => (adminPages ||= checkRole().then((ok) => ok && new Promise((done, fail) => {
+  document.head.append(el('link', { rel: 'stylesheet', href: '/admin/admin.css' }));
+  document.body.append(el('script', { src: '/admin/admin.js', onload: () => done(true), onerror: () => fail(new Error('Cannot reach the server. Check your internet connection.')) }));
+})).then((ok) => { if (!ok) adminPages = null; return ok; }, (e) => { adminPages = null; throw e; }));
+
+async function logout() {
+  await fetch(API + '/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: store.refresh }) }).catch(() => {});
+  store.clear(); unread = 0;
+  if (adminPages) { history.replaceState(null, '', '#/found'); location.reload(); } // also forgets the lists an administrator has opened
+  else location.replace('#/found');
+}
 // ---- chrome -----------------------------------------------------------------
 let unread = 0;
 const badge = () => (loggedIn() && unread ? el('b', {}, unread) : null);
 /** App bar of the two lists. */
-function homeBar() {
+function homeBar(account = '#/account') {
   $('#bar').className = 'home';
   $('#bar').replaceChildren(
     el('button', { id: 'menuBtn', class: 'ib', 'aria-label': 'Menu', 'aria-expanded': 'false', onclick: () => setDrawer(true) }, icon('menu')),
     el('h1', {}, 'FOUND & LOST'),
-    el('a', { id: 'acct', class: 'ib', href: '#/account', 'aria-label': loggedIn() ? 'My account' : 'Log in' }, icon('account'), badge()));
+    el('a', { id: 'acct', class: 'ib', href: account, 'aria-label': loggedIn() ? 'My account' : 'Log in' }, icon('account'), badge()));
 }
 /** App bar of every other page: back arrow, title and optional icons. */
 function pageBar(title, actions = [], onBack) {
@@ -62,7 +93,8 @@ function drawChrome(type) {
     link('lost', 'Lost Item', (on, l) => [on ? icon('search') : null, l, icon('arrow', 'arrow')]));
   drawDrawer('Find. Return. Be Helpful.', [
     link('found', 'Found Item', (on, l) => [icon(on ? 'cube' : 'cubeOutline'), l, on ? icon('check', 'tick') : null]),
-    link('lost', 'Lost Item', (on, l) => [icon('search'), l, on ? icon('check', 'tick') : null])]);
+    link('lost', 'Lost Item', (on, l) => [icon('search'), l, on ? icon('check', 'tick') : null]),
+    isAdmin() ? el('a', { href: '#/admin/overview', onclick: () => switchView('admin') }, icon('shield'), 'Admin view') : null]);
 }
 function updateChrome() { const a = $('#acct'); if (a) { a.setAttribute('aria-label', loggedIn() ? 'My account' : 'Log in'); a.replaceChildren(icon('account'), badge()); } }
 let pollTimer;
@@ -74,23 +106,39 @@ async function pollNotifications() {
 }
 // ---- router -------------------------------------------------------------------
 const routes = []; let visited = 0, turn = 0;
-const route = (re, title, fn) => routes.push([re, title, fn]);
+const route = (re, title, fn, frame) => routes.push([re, title, fn, frame]); // frame: draws bar and menus, returns the page's class
+const userFrame = (path, title) => {
+  const list = /^\/(found|lost)$/.test(path) ? path.slice(1) : null;
+  drawChrome(list); if (list) homeBar(); else pageBar(title);
+  return list || title === 'Item Details' ? '' : 'page';
+};
 async function render() {
   setDrawer(false);
   document.querySelectorAll('dialog').forEach((d) => d.remove());
   const path = (location.hash.slice(1) || '/found').split('?')[0];
-  for (const [re, title, fn] of routes) {
+  const mine = ++turn; // a slow page must not overwrite the one opened after it
+  if (inAdmin()) {
+    if (!loggedIn()) { sessionStorage.setItem('fl_after', location.hash); return location.replace('#/login'); }
+    if (!isAdmin()) return location.replace('#/found');
+    let ok = false;
+    try { ok = await loadAdminPages(); } catch (e) {
+      if (mine !== turn) return;
+      drawChrome(null); pageBar('FOUND & LOST');
+      return $('#view').replaceChildren(el('div', { class: 'center' }, el('p', { class: 'error' }, e.message), el('button', { class: 'btn', onclick: render }, 'Try again')));
+    }
+    if (mine !== turn) return;
+    if (!ok) { if (inAdmin()) location.replace('#/found'); return; } // otherwise already sent to the login page
+    sessionStorage.setItem('fl_view', 'admin');
+  } else if (/^\/(found|lost)$/.test(path) && isAdmin() && !userView()) return location.replace('#/admin/overview');
+  for (const [re, title, fn, frame = userFrame] of routes) {
     const m = path.match(re);
     if (!m) continue;
-    const mine = ++turn; // a slow page must not overwrite the one opened after it
-    const list = /^\/(found|lost)$/.test(path) ? path.slice(1) : null;
-    drawChrome(list); if (list) homeBar(); else pageBar(title);
-    const v = el('div', { class: list || title === 'Item Details' ? '' : 'page' }, el('div', { class: 'center muted' }, 'Loading…'));
+    const v = el('div', { class: frame(path, title) }, el('div', { class: 'center muted' }, 'Loading…'));
     $('#view').replaceChildren(v); window.scrollTo(0, 0);
     try { await fn(v, ...m.slice(1)); } catch (e) { if (mine === turn) v.replaceChildren(el('div', { class: 'center' }, el('p', { class: 'error' }, e.message), el('button', { class: 'btn', onclick: render }, 'Try again'))); }
     return;
   }
-  location.replace('#/found');
+  location.replace(inAdmin() ? '#/admin/overview' : '#/found');
 }
 window.addEventListener('hashchange', () => { visited++; render(); });
 const go = (h) => { location.hash = h; };
@@ -309,7 +357,9 @@ route(/^\/login$/, 'Log in', async (v) => {
         const j = await api(reg ? '/auth/register' : '/auth/login', { method: 'POST', body });
         store.set(j.accessToken, j.refreshToken); store.user = j.user; updateChrome(); pollNotifications();
         const after = sessionStorage.getItem('fl_after'); sessionStorage.removeItem('fl_after'); sessionStorage.removeItem('fl_msg');
-        location.replace(after || '#/found');
+        // Administrators always start in the admin view.
+        if (isAdmin()) { sessionStorage.setItem('fl_view', 'admin'); location.replace(/^#\/admin\//.test(after) ? after : '#/admin/overview'); }
+        else location.replace(after && !after.startsWith('#/admin') ? after : '#/found');
       } catch (er) { err.textContent = er.message; b.disabled = false; }
     });
     pageBar(reg ? 'Create account' : 'Log in'); v.replaceChildren(msg ? el('p', { class: 'muted' }, msg) : null, form,
@@ -331,14 +381,16 @@ route(/^\/account$/, 'My account', async (v) => {
   const changePw = async () => {
     const cur = prompt('Current password'); if (!cur) return; const nw = prompt('New password (at least 8 characters)'); if (!nw) return;
     try { const r = await api('/auth/change-password', { method: 'POST', body: { currentPassword: cur, newPassword: nw } }); store.set(r.accessToken, r.refreshToken); toast('Password changed.'); } catch (e) { toast(e.message); } };
-  const logout = async () => { await fetch(API + '/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: store.refresh }) }).catch(() => {}); store.clear(); unread = 0; location.replace('#/found'); };
   v.replaceChildren(el('div', { class: 'me' }, el('i', {}, u.displayName[0].toUpperCase()), el('div', {}, u.displayName, el('div', { class: 'muted' }, u.email))),
     postButtons(), el('div', { class: 'space' }),
+    isAdmin() ? el('a', { class: 'link', href: '#/admin/overview', onclick: () => switchView('admin') }, icon('shield'), 'Admin view', icon('chevron', 'end')) : null,
     el('a', { class: 'link', href: '#/notifications' }, icon('bell'), 'Notifications', unread ? el('span', { class: 'pill end' }, unread) : icon('chevron', 'end')),
     el('a', { class: 'link', href: '#/messages' }, icon('chat'), 'Messages', icon('chevron', 'end')),
     el('h2', {}, 'My listings'), el('div', { class: 'list' }, j.items.length ? j.items.map((l) => card(l, { status: true })) : el('div', { class: 'center muted' }, 'You have not posted anything yet.')),
     el('button', { class: 'btn block far', onclick: changePw }, 'Change password'), el('button', { class: 'btn block', onclick: logout }, 'Log out'));
 });
+
+route(/^\/logout$/, '', logout);
 
 // ---- messages ----------------------------------------------------------------------------------
 route(/^\/messages$/, 'Messages', async (v) => {
@@ -376,3 +428,4 @@ route(/^\/notifications$/, 'Notifications', async (v) => {
 });
 
 visited = 1; render(); pollNotifications();
+if (loggedIn() && !inAdmin()) checkRole().catch(() => {}); // picks up a role that changed since the last visit

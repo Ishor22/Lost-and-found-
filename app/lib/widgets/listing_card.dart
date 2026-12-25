@@ -6,10 +6,16 @@ import '../theme.dart';
 /// Compact card: small square photo on the left, name, location and description on the right.
 /// Found and lost items use exactly the same card.
 class ListingCard extends StatelessWidget {
-  const ListingCard({super.key, required this.listing, required this.onTap, this.showStatus = false});
+  const ListingCard({super.key, required this.listing, required this.onTap, this.showStatus = false, this.note, this.trailing});
   final Listing listing;
   final VoidCallback onTap;
   final bool showStatus;
+
+  /// Admin lists: one extra line instead of the description.
+  final String? note;
+
+  /// Admin lists: a button at the right edge.
+  final Widget? trailing;
 
   static const photoSize = 96.0;
 
@@ -43,8 +49,9 @@ class ListingCard extends StatelessWidget {
                         maxLines: 1, overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontSize: 18, height: 1.3, fontWeight: FontWeight.w700, color: AppColors.text)),
                   ),
-                  if (showStatus && l.status != 'active') _pill(l.status, AppColors.placeholder, AppColors.textMuted),
-                  if (distance != null) _pill(distance, AppColors.badge, AppColors.greenDark),
+                  if (note != null && l.isHidden) const Pill.bad('hidden'),
+                  if (showStatus && l.status != 'active') Pill.grey(l.status),
+                  if (distance != null) Pill(distance),
                 ]),
                 const SizedBox(height: 4),
                 Row(children: [
@@ -55,13 +62,17 @@ class ListingCard extends StatelessWidget {
                         maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, color: AppColors.text)),
                   ),
                 ]),
-                if (l.description.isNotEmpty) ...[
+                if (note != null) ...[
+                  const SizedBox(height: 4),
+                  Text(note!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, height: 1.35, color: AppColors.textMuted)),
+                ] else if (l.description.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(l.description,
                       maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, height: 1.35, color: AppColors.textMuted)),
                 ],
               ]),
             ),
+            if (trailing != null) SizedBox(height: photoSize, child: Center(child: trailing)),
           ]),
         ),
       ),
@@ -79,8 +90,18 @@ class ListingCard extends StatelessWidget {
       errorWidget: (_, _, _) => empty(Icons.broken_image_outlined),
     );
   }
+}
 
-  Widget _pill(String text, Color background, Color foreground) => Container(
+/// Small rounded label at the right of a card's title.
+class Pill extends StatelessWidget {
+  const Pill(this.text, {super.key}) : background = AppColors.badge, foreground = AppColors.greenDark;
+  const Pill.grey(this.text, {super.key}) : background = AppColors.placeholder, foreground = AppColors.textMuted;
+  const Pill.bad(this.text, {super.key}) : background = AppColors.dangerLight, foreground = AppColors.danger;
+  final String text;
+  final Color background, foreground;
+
+  @override
+  Widget build(BuildContext context) => Container(
         margin: const EdgeInsets.only(left: 8),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: ShapeDecoration(color: background, shape: const StadiumBorder()),

@@ -8,11 +8,31 @@ class AuthState extends ChangeNotifier {
       user = null;
       notifyListeners();
     };
+    api.onForbidden = () {
+      if (user?.isAdmin == true) _checkRole();
+    };
   }
   final ApiClient api;
   AppUser? user;
   bool loading = true;
   bool get loggedIn => user != null;
+
+  /// Administrators start in the admin view and may switch to the normal user view and back.
+  /// This only selects the screens: the role comes from the server (never from storage on the phone),
+  /// and the server checks it again for every admin request.
+  bool get adminView => (user?.isAdmin ?? false) && !_userView;
+  bool _userView = false;
+  void showAdminView(bool show) {
+    _userView = !show;
+    notifyListeners();
+  }
+
+  Future<void> _checkRole() async {
+    try {
+      user = AppUser.fromJson((await api.get('/auth/me'))['user']);
+      notifyListeners();
+    } on ApiException catch (_) {/* the next request tries again */}
+  }
 
   Future<void> restore() async {
     await api.loadTokens();
@@ -30,6 +50,7 @@ class AuthState extends ChangeNotifier {
   Future<void> _finish(Map<String, dynamic> j) async {
     await api.saveTokens(j['accessToken'], j['refreshToken']);
     user = AppUser.fromJson(j['user']);
+    _userView = false;
     notifyListeners();
   }
 

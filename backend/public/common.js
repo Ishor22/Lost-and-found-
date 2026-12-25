@@ -1,5 +1,5 @@
 'use strict';
-// Shared by the website (app.js) and the admin panel (admin/admin.js), so both always look the same.
+// Shared by the user pages (app.js) and the admin pages (admin/admin.js), so both always look the same.
 const API = '/api/v1';
 const CATS = [['mobile_phones','Mobile phones'],['wallets','Wallets'],['bags','Bags'],['documents','Documents'],['keys','Keys'],['jewelry','Jewelry'],['money','Money'],['vehicles','Vehicles'],['pets','Pets'],['other','Other']];
 const $ = (s) => document.querySelector(s);
@@ -46,6 +46,7 @@ const ICONS = {
   calendar: 'M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10zM9 14H7v-2h2v2zm4 0h-2v-2h2v2zm4 0h-2v-2h2v2zm-8 4H7v-2h2v2zm4 0h-2v-2h2v2zm4 0h-2v-2h2v2z',
   bell: 'M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z',
   image: 'M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z',
+  shield: 'M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-2 16l-4-4 1.41-1.41L10 14.17l6.59-6.59L18 9l-8 8z',
   chevron: 'M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z',
 };
 function icon(name, cls = '') {
@@ -75,9 +76,9 @@ function tieLabels(form) {
   return form;
 }
 // ---- listing card (the same for found and lost) -------------------------------------
-function card(l, { status = false, note = null } = {}) {
+function card(l, { status = false, note = null, base = '#/item/' } = {}) {
   const d = distText(l.distanceKm);
-  return el('a', { class: 'item', href: '#/item/' + l.id },
+  return el('a', { class: 'item', href: base + l.id },
     el('div', { class: 'pic' }, l.thumbUrl ? el('img', { src: l.thumbUrl, alt: '', loading: 'lazy', width: 96, height: 96 }) : icon('image'), l.isDemo ? el('span', { class: 'demo' }, 'DEMO') : null),
     el('div', { class: 'body' },
       el('div', { class: 't' }, el('span', {}, l.title), l.removedAt && note ? el('span', { class: 'pill bad' }, 'hidden') : null, status && l.status !== 'active' ? el('span', { class: 'pill grey' }, l.status) : null, d ? el('span', { class: 'pill' }, d) : null),

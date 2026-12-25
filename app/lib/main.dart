@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'api/api_client.dart';
-import 'screens/home_shell.dart';
+import 'screens/root_page.dart';
 import 'state/auth_state.dart';
 import 'state/browse_state.dart';
 import 'state/notifications_state.dart';
@@ -30,7 +30,7 @@ class FoundLostApp extends StatelessWidget {
         title: 'Found & Lost',
         debugShowCheckedModeBanner: false,
         theme: appTheme(),
-        home: const HomeShell(),
+        home: const RootPage(),
       ),
     );
   }
