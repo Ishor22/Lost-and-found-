@@ -1,42 +1,37 @@
-@font-face{font-family:Roboto;font-weight:100 900;font-display:swap;src:url(/fonts/roboto.woff2) format('woff2')}
-[hidden] { display:none !important; }
-:root { --bg:#f5f7f5; --card:#fff; --ink:#111613; --muted:#4a524d; --brand:#028536; --danger:#ba1a1a; --line:#e6eae7; }
-* { box-sizing: border-box; }
-body { margin:0; font:14px/1.45 Roboto, system-ui, sans-serif; background:var(--bg); color:var(--ink); }
-header { display:flex; align-items:center; gap:24px; padding:12px 24px; background:var(--brand); color:#fff; flex-wrap:wrap; }
-h1 { font-size:18px; margin:0; } h1 small { opacity:.85; font-weight:400; }
-nav { display:flex; gap:4px; flex:1; flex-wrap:wrap; }
-button { font:inherit; cursor:pointer; border:1px solid var(--line); background:var(--card); padding:6px 12px; border-radius:10px; color:var(--ink); }
-button.primary, #loginForm button { background:var(--brand); color:#fff; border-color:var(--brand); }
-button.danger { color:var(--danger); border-color:var(--danger); }
-button.solid { margin-left:auto; background:var(--danger); color:#fff; }
-header button { border-color:transparent; background:none; color:#fff; }
-header button:hover { background:#ffffff1f; }
-nav button.active { background:#fff; color:var(--brand); font-weight:700; }
-:focus-visible { outline:3px solid #7ccf97; outline-offset:2px; }
-button:disabled { opacity:.5; }
-main { padding:24px; max-width:1200px; margin:auto; }
-.card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:20px; }
-.narrow { max-width:360px; margin:12vh auto; }
-label { display:block; margin:12px 0; color:var(--muted); }
-input, select { display:block; width:100%; padding:8px; margin-top:4px; border:1px solid var(--line); border-radius:10px; font:inherit; }
-.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:12px; }
-.stat b { display:block; font-size:28px; }
-.stat span { color:var(--muted); }
-table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
-th, td { text-align:left; padding:8px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
-th { color:var(--muted); font-weight:500; background:#fafbfc; }
-td .actions { display:flex; gap:6px; flex-wrap:wrap; }
-.badge { padding:2px 8px; border-radius:99px; background:#eef2f7; font-size:12px; }
-.badge.bad { background:#fdecea; color:var(--danger); }
-.toolbar { display:flex; gap:8px; margin-bottom:12px; } .toolbar input, .toolbar select { margin:0; width:auto; min-width:180px; }
-.error { color:var(--danger); min-height:1.2em; }
-.empty { color:var(--muted); padding:24px; text-align:center; }
-/* Mobile: let wide tables scroll sideways instead of breaking the layout */
-#content { overflow-x: auto; }
-table { min-width: 560px; }
-@media (max-width: 640px) { main { padding: 12px; } header { gap: 8px; padding: 8px 12px; } .toolbar { flex-wrap: wrap; } .toolbar input, .toolbar select { min-width: 0; flex: 1; } }
+/* Only what the website itself does not have. Everything else comes from /site.css. */
+.pill.bad{background:#fdecea;color:var(--danger)}
+.btn.warn{border-color:var(--danger);color:var(--danger)}.btn.warn:hover{background:#fdecea}
+.btn.stop{border-color:var(--danger);background:var(--danger);color:#fff}.btn.stop:hover{background:#931414}
+.d.note{display:block;white-space:nowrap;text-overflow:ellipsis}
+.band p:last-child{margin-bottom:4px}
+.sec.plain{padding-top:14px;padding-bottom:8px}
+.home-list>.btn.block{margin-bottom:10px}
 
-.thing { display:flex; gap:10px; align-items:center; min-width:150px; } .thing img { border-radius:8px; object-fit:cover; }
-.badge.demo { background:#ffe9b0; color:#5c4300; font-weight:700; }
-.pager { display:flex; gap:8px; padding:12px 0; }
+/* Overview */
+.tiles{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+@media (min-width:700px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tile{align-items:center}
+.tile .pic{width:64px;height:64px;background:var(--badge);color:var(--green)}.tile .pic .i{width:32px;height:32px}
+.tile .n{flex:none;padding-right:8px;font-size:27px;font-weight:700;color:var(--green-dark)}
+.facts{padding:4px 14px;border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 3px #0000001f}
+.facts div{display:flex;justify-content:space-between;gap:12px;padding:12px 0}.facts div+div{border-top:1px solid var(--line)}
+.facts b{font-weight:700}
+
+/* A card with a delete button beside it */
+.row{display:flex;align-items:center;border:1px solid var(--line);border-radius:14px;background:#fff;box-shadow:0 1px 3px #0000001f}
+.row .item{flex:1;min-width:0;border:0;box-shadow:none}
+.trash{display:flex;align-items:center;justify-content:center;flex:none;width:48px;height:48px;margin-right:4px;border:0;border-radius:50%;background:none;color:var(--danger)}
+.trash:hover{background:#fdecea}.trash:disabled{opacity:.5}
+
+/* People and reports */
+.who{flex:none;width:52px;height:52px;border-radius:50%;background:var(--badge);color:var(--green-dark);font:700 21px/52px Roboto,sans-serif;text-align:center}
+.person{align-items:center;padding:12px}
+.reason{margin:4px 0;overflow-wrap:anywhere}
+.report{display:block;padding:14px}.report .btn{min-height:48px}
+.info h2 .pill{display:inline-block;margin-left:8px;vertical-align:middle}
+
+/* Questions */
+dialog.ask{padding:22px 20px calc(20px + env(safe-area-inset-bottom))}
+.ask h2{margin:0 0 8px;font-size:21px}.ask p{margin:0 0 14px;color:var(--muted)}
+.ask input{width:100%;min-height:46px;margin-bottom:16px;padding:10px 14px;border:1px solid #767d78;border-radius:12px;background:#fff}
+.report .t a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

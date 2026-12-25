@@ -126,22 +126,96 @@ describe('website', () => {
       }
     }));
   }, 60000);
-  it('admin page: ordinary accounts are refused; an admin removes one demo, then all, and real items stay', async () => {
-    const u = await newUser(); const admin = await newAdmin();
-    const real = (await query('SELECT count(*)::int AS n FROM listings WHERE NOT is_demo'))[0].n;
-    const p = await open('/admin/', DESKTOP); p.on('dialog', (d) => d.accept());
-    const signIn = async (email: string) => { await p.locator('[name=email]').fill(email); await p.locator('[name=password]').fill('password123'); await p.locator('#loginForm button').click(); };
-    await signIn('nobody@example.com'); await p.getByText('Incorrect email or password').waitFor();
-    await signIn(u.email); await p.getByText('not an administrator').waitFor();
-    await signIn(admin.email); await p.locator('.stat').first().waitFor();
-    await p.getByRole('button', { name: 'Demo listings' }).click();
-    await p.waitForFunction(() => document.querySelectorAll('tbody tr').length === 20);
-    await p.locator('tbody tr').first().getByRole('button', { name: 'Delete' }).click();
-    await p.waitForFunction(() => document.querySelectorAll('tbody tr').length === 19);
-    await p.getByRole('button', { name: 'Remove ALL demo listings' }).click();
-    await p.getByText('Nothing to show.').waitFor();
-    await p.getByRole('button', { name: 'All items' }).click();
-    await p.waitForFunction((n) => document.querySelectorAll('tbody tr').length === n, real);
+  describe('admin panel', () => {
+    const signIn = async (p: Page, email: string) => { await p.locator('[name=email]').fill(email); await p.locator('[name=password]').fill('password123'); await p.locator('#loginForm button').click(); };
+    const adminPage = async (viewport = MOBILE) => { const a = await newAdmin(); const p = await open('/admin/', viewport); await signIn(p, a.email); await p.locator('.tile').first().waitFor(); return p; };
+    const menu = async (p: Page, name: string) => { await p.locator('#menuBtn').click(); await p.locator('#drawer').getByText(name, { exact: true }).click(); };
+    const items = (p: Page, n: number) => p.waitForFunction((x) => document.querySelectorAll('.home-list .list .item').length === x, n);
+
+    it('needs an administrator, and logout really ends access', async () => {
+      const u = await newUser(); const a = await newAdmin();
+      const p = await open('/admin/#/users');
+      expect(await p.locator('#menuBtn, .item').count()).toBe(0);
+      await signIn(p, 'nobody@example.com'); await p.getByText('Incorrect email or password').waitFor();
+      await signIn(p, u.email); await p.getByText('not an administrator').waitFor();
+      expect(await p.evaluate(() => sessionStorage.length)).toBe(0);
+      await signIn(p, a.email); await p.getByText(a.email).waitFor(); // continues to the page that was asked for
+      await menu(p, 'Logout'); await p.locator('#loginForm').waitFor();
+      expect(await p.evaluate(() => sessionStorage.length)).toBe(0);
+      await p.goto(base + '/admin/#/demo'); await p.locator('#loginForm').waitFor();
+      expect(await p.locator('.item').count()).toBe(0);
+    });
+    it('an expired session returns to the login page with a message', async () => {
+      const p = await adminPage(); await p.evaluate(() => sessionStorage.setItem('fl_admin_token', 'expired')); await p.reload();
+      await p.getByText('Session expired').waitFor(); expect(await p.locator('#loginForm').isVisible()).toBe(true);
+    });
+    it('uses the same header, title band, cards and menu as the website', async () => {
+      const [site, p] = [await open(), await adminPage()]; await p.goto(base + '/admin/#/found'); await cards(p).first().waitFor();
+      await p.mouse.move(0, 0); // no hover colours
+      const look = (x: Page) => x.evaluate(() => ['#bar', '#bar h1', '.band', '.band h2', '.band p', '.search input', '.sec h3', '.sort', '.item', '.pic', '.item .t', '#tabs', '#tabs a[aria-current]'].map((s) => {
+        const c = getComputedStyle(document.querySelector(s)!); const r = document.querySelector(s)!.getBoundingClientRect();
+        return [s, c.backgroundColor, c.color, c.fontFamily, c.fontSize, c.fontWeight, c.borderRadius, c.boxShadow, c.padding, s === '.sort' ? 0 : Math.round(r.left), s === '.sort' ? 0 : Math.round(r.width)];
+      }));
+      expect(await look(p)).toEqual(await look(site));
+      await p.locator('#menuBtn').click();
+      expect(await p.locator('#drawer .dl a').allTextContents()).toEqual(['Overview', 'Found Listings', 'Lost Listings', 'Demo Listings', 'Users', 'Reports', 'Logout']);
+    });
+    it('finds a listing, shows its photo and details, and hides, closes and deletes it', async () => {
+      const u = await newUser('Seller');
+      expect((await post(u, { type: 'found', title: 'Red umbrella', phone: '9800000001', contactPref: 'both', showPhone: 'false' }, await png())).status).toBe(201);
+      const p = await adminPage(); await menu(p, 'Found Listings'); await cards(p).first().waitFor();
+      await p.locator('.search input').fill(u.email); await items(p, 1);
+      expect(await cards(p).textContent()).toContain(u.email);
+      await cards(p).click(); await p.getByText('Manage listing').waitFor();
+      expect(await p.locator('.photo img').evaluate((i: HTMLImageElement) => i.decode().then(() => i.naturalWidth))).toBeGreaterThan(0);
+      await p.getByText('9800000001 (not shown to the public)').waitFor();
+      await p.getByRole('button', { name: 'Hide' }).click(); await p.getByLabel('Reason').fill('Not allowed'); await p.locator('dialog .stop').click();
+      await p.getByText('Hidden by an admin: Not allowed').waitFor();
+      const pub = async () => (await (await fetch(base + '/api/v1/listings?type=found&q=umbrella')).json() as any).total;
+      expect(await pub()).toBe(0);
+      await p.getByRole('button', { name: 'Show again' }).click(); await p.getByRole('button', { name: 'Hide' }).waitFor(); expect(await pub()).toBe(1);
+      await p.getByRole('button', { name: 'Close' }).click(); await p.getByRole('button', { name: 'Reopen' }).click(); await p.getByRole('button', { name: 'Mark as returned' }).waitFor();
+      await p.getByRole('button', { name: 'Delete listing' }).click(); await p.locator('dialog').getByText('Cancel').click();
+      expect(await pub()).toBe(1);
+      await p.getByRole('button', { name: 'Delete listing' }).click(); await p.locator('dialog .stop').click();
+      await p.getByText('Recently Found').waitFor(); expect(await pub()).toBe(0);
+    });
+    it('lists users, marks test accounts, suspends and reinstates', async () => {
+      const u = await newUser('Badguy'); const p = await adminPage(); await menu(p, 'Users'); await p.locator('.person').first().waitFor();
+      await p.locator('.search input').fill(u.email); await items(p, 1);
+      expect(await p.locator('.person .pill').allTextContents()).toEqual(['test']);
+      await p.locator('.person').click(); await p.getByRole('button', { name: 'Suspend account' }).click(); await p.locator('dialog .stop').click();
+      await p.getByRole('button', { name: 'Reinstate account' }).waitFor();
+      expect((await fetch(base + '/api/v1/auth/me', { headers: u.auth })).status).toBe(403);
+      await p.getByRole('button', { name: 'Reinstate account' }).click(); await p.getByRole('button', { name: 'Suspend account' }).waitFor();
+      expect((await fetch(base + '/api/v1/auth/me', { headers: u.auth })).status).toBe(200);
+    });
+    it('shows and resolves reports', async () => {
+      const u = await newUser(); const l = (await post(await newUser(), { title: 'Odd thing' })).body.listing;
+      await fetch(`${base}/api/v1/listings/${l.id}/report`, { method: 'POST', headers: { ...u.auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: 'Looks like spam' }) });
+      const p = await adminPage(); await menu(p, 'Reports'); await p.getByText('Looks like spam').waitFor();
+      await p.getByRole('button', { name: 'Resolve' }).click(); await p.locator('dialog .primary').click(); await p.getByText('No open reports.').waitFor();
+    });
+    it('never scrolls sideways', async () => {
+      await Promise.all([{ width: 320, height: 640 }, MOBILE, { width: 820, height: 1180 }, DESKTOP].map(async (v) => {
+        const p = await adminPage(v);
+        for (const h of ['overview', 'found', 'lost', 'demo', 'users', 'reports', 'account']) {
+          await p.goto(base + '/admin/#/' + h); await p.waitForLoadState('networkidle');
+          expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${v.width} ${h}`).toBeLessThanOrEqual(0);
+        }
+      }));
+    }, 60000);
+    it('deletes one demo, then all, and never a real listing', async () => {
+      const real = async () => (await query('SELECT id FROM listings WHERE NOT is_demo AND deleted_at IS NULL ORDER BY id')).map((r) => r.id);
+      await post(await newUser(), { title: 'Real one' }); const before = await real();
+      const p = await adminPage(); await menu(p, 'Demo Listings'); await items(p, 20);
+      await p.locator('.trash').first().click(); await p.locator('dialog .stop').click(); await items(p, 19);
+      await p.getByRole('button', { name: 'Delete all demo listings' }).click(); await p.getByText('Delete all 19 demo listings?').waitFor();
+      await p.locator('dialog').getByText('Cancel').click(); await items(p, 19);
+      await p.getByRole('button', { name: 'Delete all demo listings' }).click(); await p.locator('dialog .stop').click();
+      await p.getByText('There are no demo listings.').waitFor();
+      expect(before.length).toBeGreaterThan(0); expect(await real()).toEqual(before);
+    });
   });
   it('produced no script errors', () => expect(errors).toEqual([]));
 });
