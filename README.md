@@ -19,8 +19,8 @@ docs/      Test plan and release checklist
 * **Listing status:** Active / Returned / Closed. Returned and closed items are hidden from default lists but stay available to the owner and admins.
 * **Possible matches:** when a listing is created, similar opposite-type listings (name, category, description, recognised location) are suggested to both owners — clearly labelled as suggestions.
 * **Website** with the same green and white design, screens and API as the Android app.
-* **Demo listings:** 10 found and 10 lost examples (`backend/src/demoData.ts`), stored in the database with `is_demo = true` and labelled DEMO everywhere. They have no phone number, cannot be contacted, never match real reports and are not counted as activity. An admin can delete them one by one or use *Demo listings → Remove ALL demo listings*, which only ever deletes rows with `is_demo`. Once removed they are not added again. Photos are CC BY 2.0, see `backend/demo/PHOTO_CREDITS.md`.
-* **Admin dashboard** at `/admin/` on the API host (separate page, not part of the app): stats, users (suspend/reinstate), all/found/lost listings (remove/restore/status/delete), demo listings, reports.
+* **Demo listings:** 10 found and 10 lost examples (`backend/src/demoData.ts`), stored in the database with `is_demo = true` and labelled DEMO everywhere. They have no phone number, cannot be contacted, never match real reports and are not counted as activity. An admin can delete them one by one or use *Demo Listings → Delete all demo listings*, which only ever deletes rows with `is_demo`. Once removed they are not added again. Photos are CC BY 2.0, see `backend/demo/PHOTO_CREDITS.md`.
+* **Admin dashboard** at `/admin/` on the API host (separate page, not part of the app): overview, found/lost listings (hide/show again/status/delete), demo listings, users (suspend/reinstate), reports. It uses the website's stylesheet (`public/site.css`) and helpers (`public/common.js`), so a design change to the website also reaches the admin pages.
 
 ## Security & privacy design
 
