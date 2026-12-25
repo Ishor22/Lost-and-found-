@@ -24,7 +24,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
   Listing? _l;
   List<Listing> _matches = [];
   String? _error;
-  bool _busy = false;
+  bool _busy = false, _loaded = false;
 
   @override
   void initState() {
@@ -38,7 +38,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
       final api = context.read<ApiClient>();
       final l = await api.listing(widget.listingId, from: context.read<BrowseState>().location?.id);
       if (!mounted) return;
-      setState(() { _l = l; _error = null; });
+      setState(() { _l = l; _loaded = true; _error = null; });
       if (l.isOwner && l.status == 'active') {
         final m = await api.get('/listings/${l.id}/matches');
         if (mounted) setState(() => _matches = (m['items'] as List).map((e) => Listing.fromJson(e)).toList());
@@ -49,7 +49,7 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
   }
 
   Future<void> _call(Listing l) async {
-    final uri = Uri(scheme: 'tel', path: l.phone);
+    final uri = Uri(scheme: 'tel', path: l.phone!.replaceAll(RegExp(r'[^+\d]'), ''));
     if (!await launchUrl(uri) && mounted) showSnack(context, 'Could not open the phone app.');
   }
 
@@ -160,11 +160,12 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
         const SizedBox(height: 12),
         FactRow(Icons.location_on, [l.detailLocation ?? 'Location not specified', if (distance != null) distance.startsWith('<') ? distance : '~$distance'].join(' • ')),
         if (l.eventDate != null) FactRow(Icons.calendar_month, '${l.isLost ? 'Lost' : 'Found'}: ${DateFormat.yMMMd().format(DateTime.parse(l.eventDate!))}'),
+        FactRow(Icons.schedule, 'Posted: ${DateFormat.yMMMd().format(l.createdAt)}'),
         const SizedBox(height: 4),
         Text(l.description.isEmpty ? 'No description provided.' : l.description, style: const TextStyle(fontSize: 16, height: 1.45, color: AppColors.textMuted)),
         if (l.removedReason != null)
           Padding(padding: const EdgeInsets.only(top: 8), child: Text('Removed by moderator: ${l.removedReason}', style: TextStyle(color: t.colorScheme.error))),
-        if (!l.isDemo) ..._actions(l, t, small),
+        if (l.isDemo) ...[const SizedBox(height: 18), _contact(l)] else ..._actions(l, t, small),
       ]),
     );
   }
@@ -184,13 +185,18 @@ class _ListingDetailPageState extends State<ListingDetailPage> {
         ]),
       ];
 
-  /// Only the contact options the poster allowed are shown.
+  /// Message and Call: always both and in this order; what the poster did not allow is greyed out and explained.
   Widget _contact(Listing l) {
-    if (!l.canCall && !l.canMessage) return const Text('The poster has not made any contact option available.');
-    return Row(children: [
-      if (l.canCall) Expanded(child: FilledButton.icon(onPressed: () => _call(l), icon: const Icon(Icons.call), label: const Text('Call'))),
-      if (l.canCall && l.canMessage) const SizedBox(width: 14),
-      if (l.canMessage) Expanded(child: OutlinedButton.icon(onPressed: () => _message(l), icon: const Icon(Icons.chat), label: const Text('Message'))),
+    final message = l.canMessage && !l.isDemo, call = l.canCall && l.phone != null && !l.isDemo;
+    // An item opened from a list has no contact data until the server's answer arrives.
+    final why = l.isDemo || !_loaded ? null : !message ? 'The poster prefers phone calls.' : !call ? 'The poster has not shared a phone number.' : null;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Expanded(child: FilledButton.icon(onPressed: message ? () => _message(l) : null, icon: const Icon(Icons.chat), label: const Text('Message'))),
+        const SizedBox(width: 14),
+        Expanded(child: OutlinedButton.icon(style: call ? null : OutlinedButton.styleFrom(side: const BorderSide(color: AppColors.border, width: 1.5)), onPressed: call ? () => _call(l) : null, icon: const Icon(Icons.call), label: const Text('Call'))),
+      ]),
+      if (why != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(why, style: const TextStyle(fontSize: 14, color: AppColors.textMuted))),
     ]);
   }
 

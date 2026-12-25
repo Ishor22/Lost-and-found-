@@ -9,6 +9,9 @@ const store = {
   set user(u) { localStorage.setItem('fl_user', JSON.stringify(u)); },
   get from() { try { return JSON.parse(localStorage.getItem('fl_from')); } catch { return null; } },
   set from(l) { l ? localStorage.setItem('fl_from', JSON.stringify(l)) : localStorage.removeItem('fl_from'); },
+  /** The area chosen with "Select Area": { province, district?, municipality? }, each { id, name }. */
+  get area() { try { return JSON.parse(localStorage.getItem('fl_area')); } catch { return null; } },
+  set area(a) { a ? localStorage.setItem('fl_area', JSON.stringify(a)) : localStorage.removeItem('fl_area'); },
 };
 
 let refreshing = null;
@@ -76,7 +79,7 @@ function homeBar(account = '#/account') {
   $('#bar').replaceChildren(
     el('button', { id: 'menuBtn', class: 'ib', 'aria-label': 'Menu', 'aria-expanded': 'false', onclick: () => setDrawer(true) }, icon('menu')),
     el('h1', {}, 'FOUND & LOST'),
-    el('a', { id: 'acct', class: 'ib', href: account, 'aria-label': loggedIn() ? 'My account' : 'Log in' }, icon('account'), badge()));
+    el('a', { id: 'acct', class: 'ib', href: account, onclick: forgetAfter, 'aria-label': loggedIn() ? 'My account' : 'Log in' }, icon('account'), badge()));
 }
 /** App bar of every other page: back arrow, title and optional icons. */
 function pageBar(title, actions = [], onBack) {
@@ -88,6 +91,7 @@ function pageBar(title, actions = [], onBack) {
 function drawChrome(type) {
   const link = (t, label, extra) => el('a', { href: '#/' + t, 'aria-current': t === type ? 'page' : null }, extra(t === type, label));
   $('#tabs').hidden = !type;
+  drawFab(type);
   $('#tabs').replaceChildren(
     link('found', 'Found Item', (on, l) => [icon(on ? 'cube' : 'cubeOutline'), l]),
     link('lost', 'Lost Item', (on, l) => [on ? icon('search') : null, l, icon('arrow', 'arrow')]));
@@ -95,6 +99,14 @@ function drawChrome(type) {
     link('found', 'Found Item', (on, l) => [icon(on ? 'cube' : 'cubeOutline'), l, on ? icon('check', 'tick') : null]),
     link('lost', 'Lost Item', (on, l) => [icon('search'), l, on ? icon('check', 'tick') : null]),
     isAdmin() ? el('a', { href: '#/admin/overview', onclick: () => switchView('admin') }, icon('shield'), 'Admin view') : null]);
+}
+/** The green + button: opens the form that belongs to the open list. Signed-out visitors log in first and then get the same form. */
+function drawFab(type) {
+  const fab = $('#fab'); fab.hidden = !type;
+  if (!type) return;
+  const form = '#/post/' + type;
+  fab.href = form; fab.setAttribute('aria-label', postTitle(type)); fab.title = postTitle(type); fab.replaceChildren(icon('add'));
+  fab.onclick = (e) => { if (!loggedIn()) { e.preventDefault(); needLogin(POST_LOGIN, form); } };
 }
 function updateChrome() { const a = $('#acct'); if (a) { a.setAttribute('aria-label', loggedIn() ? 'My account' : 'Log in'); a.replaceChildren(icon('account'), badge()); } }
 let pollTimer;
@@ -142,6 +154,10 @@ async function render() {
 }
 window.addEventListener('hashchange', () => { visited++; render(); });
 const go = (h) => { location.hash = h; };
+const postTitle = (type) => (type === 'lost' ? 'Post Lost Item' : 'Post Found Item');
+const POST_LOGIN = 'Log in or create an account to post an item.';
+/** Opening the login by hand must not continue something the visitor gave up earlier. */
+function forgetAfter() { sessionStorage.removeItem('fl_after'); sessionStorage.removeItem('fl_msg'); }
 function needLogin(msg, after = location.hash) { sessionStorage.setItem('fl_after', after); sessionStorage.setItem('fl_msg', msg || ''); go('#/login'); }
 
 // ---- lists: only the texts and the data differ between Found and Lost ------------------
@@ -152,25 +168,41 @@ const TEXT = {
 route(/^\/(found|lost)$/, '', async (v, type) => {
   const [title, sub, hint, recent] = TEXT[type];
   const state = { page: 1, total: 0, items: 0, q: '', category: '', run: 0 };
-  const from = store.from;
+  const from = store.from, area = store.area;
   const list = el('div', { class: 'list' });
   const more = el('button', { class: 'btn block', hidden: true, onclick: () => load(false) }, 'Load more');
   const search = el('input', { type: 'search', placeholder: hint, 'aria-label': hint });
   // The label states the order really used: distance needs an area chosen by the visitor (GPS is never used).
   const sort = el('button', { class: 'sort', onclick: () => sortSheet(state.category, (c) => { state.category = c; load(true); }) }, from ? 'Nearby first' : 'Newest first', icon('drop'));
   v.replaceChildren(
-    el('div', { class: 'band' }, el('h2', {}, title), el('p', {}, sub), el('div', { class: 'search' }, icon('search'), search)),
+    el('div', { class: 'band' }, el('div', { class: 'top' }, el('h2', {}, title), el('button', { class: 'area', onclick: areaSheet }, icon('pin'), 'Select Area')), el('p', {}, sub), el('div', { class: 'search' }, icon('search'), search)),
+    area ? el('div', { class: 'chosen' }, icon('pin'), el('span', {}, areaText(area)), el('button', { onclick: () => setArea(null), 'aria-label': 'Clear area' }, icon('close'), 'Clear')) : null,
     el('div', { class: 'sec' }, el('h3', {}, recent), sort),
     el('div', { class: 'home-list' }, list, more));
+  const ask = (page, pageSize) => api('/listings' + qs({ type, q: state.q, category: state.category, ...areaQuery(area), from: from?.id, page, pageSize }));
+  const empty = () => el('div', { class: 'center' }, icon('image'), area ? [`No ${type} items in ${areaName(area)} yet.`, el('button', { class: 'btn gap', onclick: () => setArea(null) }, 'Show all areas')] : 'No items found yet.');
+  /** Shows what changed elsewhere (for example in the app) without losing the place in the list. */
+  async function freshen() {
+    const pages = state.page - 1; if (document.hidden || pages < 1 || pages > 2) return;
+    const run = state.run;
+    try {
+      const j = await ask(1, pages * 20);
+      if (run !== state.run || !document.contains(list)) return;
+      list.replaceChildren(j.items.length ? j.items.map((l) => card(l)) : empty());
+      state.items = j.items.length; state.total = j.total; more.hidden = state.items >= state.total;
+    } catch { /* the list on screen stays */ }
+  }
+  const back = () => (document.contains(list) ? freshen() : document.removeEventListener('visibilitychange', back));
+  document.addEventListener('visibilitychange', back);
   async function load(reset) {
     const run = ++state.run; // answers to an outdated search are ignored
     if (reset) { state.page = 1; state.items = 0; more.hidden = true; list.replaceChildren(el('div', { class: 'center muted' }, 'Loading…')); }
     try {
-      const j = await api('/listings' + qs({ type, q: state.q, category: state.category, from: from?.id, page: state.page, pageSize: 20 }));
+      const j = await ask(state.page, 20);
       if (run !== state.run) return;
       if (reset) list.replaceChildren();
       list.append(j.items.map((l) => card(l))); state.items += j.items.length; state.total = j.total; state.page++;
-      if (!state.items) list.append(el('div', { class: 'center' }, icon('image'), 'No items found yet.'));
+      if (!state.items) list.append(empty());
       more.hidden = state.items >= state.total;
     } catch (e) {
       if (run !== state.run) return;
@@ -180,14 +212,52 @@ route(/^\/(found|lost)$/, '', async (v, type) => {
   let t; search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { state.q = search.value.trim(); load(true); }, 400); });
   await load(true);
 });
+// ---- Select Area: province > district > municipality, always chosen by hand (no GPS) ----------------
+const LEVELS = ['province', 'district', 'municipality'];
+const areaName = (a) => (a.municipality || a.district || a.province).name;
+const areaText = (a) => LEVELS.map((k) => a[k]?.name).filter(Boolean).reverse().join(', ');
+const areaQuery = (a) => (!a ? {} : a.municipality ? { municipalityId: a.municipality.id } : a.district ? { districtId: a.district.id } : { provinceId: a.province.id });
+const inArea = (a, loc) => LEVELS.every((k) => !a[k] || a[k].name === loc[k]);
+function setArea(a) { store.area = a; render(); }
+function areaSheet() {
+  const chosen = { ...store.area }; const err = el('p', { class: 'error' });
+  const ok = el('button', { class: 'btn primary block', onclick: () => { d.remove(); setArea(chosen); } }, 'Show items');
+  const boxes = LEVELS.map((k, i) => el('select', { disabled: true, onchange: (e) => {
+    const s = e.target; LEVELS.slice(i).forEach((x) => delete chosen[x]);
+    if (s.value) chosen[k] = { id: Number(s.value), name: s.selectedOptions[0].textContent };
+    sync(i + 1);
+  } }));
+  const run = [0, 0, 0];
+  async function fill(i) { // the choices of one level depend on the level above it
+    const k = LEVELS[i], parent = i ? chosen[LEVELS[i - 1]] : null, mine = ++run[i], box = boxes[i];
+    const first = (text) => el('option', { value: '' }, text);
+    box.disabled = true;
+    if (i && !parent) return box.replaceChildren(first(`Choose a ${LEVELS[i - 1]} first`));
+    box.replaceChildren(first('Loading…'));
+    const j = await api('/locations' + qs({ parentId: parent?.id, kind: k, limit: 100 }));
+    if (mine !== run[i]) return;
+    box.replaceChildren(first(i ? `All of ${parent.name}` : 'Choose a province'), j.items.map((l) => el('option', { value: l.id, selected: chosen[k]?.id === l.id }, l.name)));
+    box.disabled = false;
+  }
+  function sync(from) {
+    err.textContent = ''; ok.disabled = !chosen.province;
+    Promise.all(LEVELS.map((_, i) => (i >= from ? fill(i) : null))).catch((e) => { err.replaceChildren(e.message + ' ', el('button', { class: 'chip', onclick: () => sync(from) }, 'Try again')); });
+  }
+  const d = el('dialog', { class: 'sheet areas', 'aria-label': 'Select Area', onclick: (e) => { if (e.target === d) d.remove(); } },
+    tieLabels(el('div', { class: 'page' }, el('h2', {}, 'Select Area'),
+      LEVELS.flatMap((k, i) => [el('label', {}, k[0].toUpperCase() + k.slice(1)), boxes[i]]), err, ok,
+      el('button', { class: 'btn block', onclick: () => { d.remove(); setArea(null); } }, 'Show all areas'))));
+  d.addEventListener('close', () => d.remove());
+  document.body.append(d); d.showModal(); sync(0);
+}
 function sortSheet(category, onCategory) {
   const from = store.from;
   const close = (fn) => () => { d.remove(); fn(); };
   const pick = () => { drawChrome(null); pageBar('Browse near…', [], render); pickLocation($('#view').firstChild, (c) => { if (c?.location) store.from = c.location; render(); }); };
   const opt = (ic, label, note, on, fn) => el('button', { class: 'o', onclick: close(fn) }, icon(ic), el('span', {}, label, note ? el('small', {}, note) : null), on ? icon('check', 'tick') : null);
   const d = el('dialog', { class: 'sheet', 'aria-label': 'Sort and filter', onclick: (e) => { if (e.target === d) d.remove(); } },
-    opt('pin', 'Nearby first', from ? 'Near ' + from.name : 'Choose your area', !!from, from ? () => {} : pick),
-    from ? opt('search', 'Change area', null, false, pick) : null,
+    opt('pin', 'Nearby first', from ? 'Near ' + from.name : 'Choose a place near you', !!from, from ? () => {} : pick),
+    from ? opt('search', 'Change place', null, false, pick) : null,
     opt('calendar', 'Newest first', null, !from, () => { store.from = null; render(); }),
     el('div', { class: 'chips' }, [['', 'All items'], ...CATS].map(([k, l]) => el('button', { class: 'chip' + (k === category ? ' on' : ''), 'aria-pressed': String(k === category), onclick: close(() => onCategory(k)) }, l))));
   d.addEventListener('close', () => d.remove());
@@ -232,15 +302,15 @@ route(/^\/item\/([0-9a-f-]{36})$/, 'Item Details', async (v, id) => {
   pageBar('Item Details', [
     tel ? el('a', { class: 'ib', href: tel, 'aria-label': 'Call the poster' }, icon('call')) : null,
     message ? el('button', { class: 'ib', onclick: message, 'aria-label': 'Message the poster' }, icon('chat')) : null]);
-  const actions = l.isDemo ? null : l.isOwner ? ownerPanel(l)
+  const actions = l.isDemo ? contact(null, null) : l.isOwner ? ownerPanel(l)
     : !open ? el('p', { class: 'muted' }, 'This item is no longer active.')
-    : !tel && !message ? el('p', { class: 'muted' }, 'The poster has not made any contact option available.')
-    : el('div', { class: 'two' }, tel ? el('a', { class: 'btn primary', href: tel }, icon('call'), 'Call') : null, message ? el('button', { class: 'btn', onclick: message }, icon('chat'), 'Message') : null);
+    : contact(message, tel, !message ? 'The poster prefers phone calls.' : !tel ? 'The poster has not shared a phone number.' : null);
   const info = el('div', { class: 'info' },
     el('h2', {}, l.title, l.isDemo ? el('span', { class: 'demo' }, 'DEMO') : null),
     l.isDemo ? el('p', { class: 'notice' }, `This is a demo listing, shown as an example. It is not a real ${kind.toLowerCase()} item and nobody can be contacted about it. `, el('a', { href: '/photo-credits.txt' }, 'Photo credits')) : null,
     el('div', { class: 'fact' }, icon('pin'), el('span', {}, placeText(l.location, true) + (d ? ' • ' + (d[0] === '<' ? d : '~' + d) : ''))),
     l.eventDate ? el('div', { class: 'fact' }, icon('calendar'), `${kind}: ${longDate(l.eventDate)}`) : null,
+    el('div', { class: 'fact' }, icon('clock'), `Posted: ${longDate(localDay(l.createdAt))}`),
     el('p', { class: 'desc' }, l.description || 'No description provided.'),
     l.removedReason ? el('p', { class: 'error' }, 'Removed by moderator: ' + l.removedReason) : null,
     actions,
@@ -252,6 +322,12 @@ route(/^\/item\/([0-9a-f-]{36})$/, 'Item Details', async (v, id) => {
     if (m.items.length) info.append(el('h3', {}, 'Possible matches'), el('p', { class: 'muted' }, 'These are only suggestions. Always check before sharing details or returning an item.'), el('div', { class: 'list' }, m.items.map((x) => card(x))));
   }
 });
+/** Message and Call: always both and in this order; what the poster did not allow is greyed out and explained. */
+const contact = (message, tel, why) => el('div', { class: 'contact' },
+  el('div', { class: 'two' },
+    el('button', { class: 'btn primary', disabled: !message, onclick: message }, icon('chat'), 'Message'),
+    tel ? el('a', { class: 'btn', href: tel }, icon('call'), 'Call') : el('button', { class: 'btn', disabled: true }, icon('call'), 'Call')),
+  why ? el('p', { class: 'muted' }, why) : null);
 function ownerPanel(l) {
   const act = (label, fn, cls = '') => el('button', { class: 'btn ' + cls, onclick: async (e) => { e.target.disabled = true; try { if ((await fn()) !== false) return; } catch (er) { toast(er.message); } e.target.disabled = false; } }, label);
   const st = (s, msg) => async () => { await api(`/listings/${l.id}/status`, { method: 'POST', body: { status: s } }); toast(msg); render(); };
@@ -280,8 +356,8 @@ async function downscale(file) { // keeps uploads well under the 4 MB limit
   } catch { return file; }
 }
 async function postForm(v, type, existing) {
-  if (!loggedIn()) return needLogin('Log in or create an account to post an item.');
-  const formTitle = existing ? 'Edit listing' : type === 'lost' ? 'Report Lost Item' : 'Report Found Item';
+  if (!loggedIn()) return needLogin(POST_LOGIN);
+  const formTitle = existing ? 'Edit listing' : postTitle(type);
   const e = existing; const lost = type === 'lost';
   let picked = null; // { location | customPlace } when the user changed it
   const f = {
@@ -289,7 +365,7 @@ async function postForm(v, type, existing) {
     category: el('select', {}, CATS.map(([k, l]) => el('option', { value: k, selected: (e?.category || 'other') === k }, l))),
     desc: el('textarea', { maxlength: 2000, placeholder: 'Colour, brand, marks, what was inside…' }),
     date: el('input', { type: 'date', max: new Date().toISOString().slice(0, 10), value: e?.eventDate || '' }),
-    phone: el('input', { type: 'tel', placeholder: '98XXXXXXXX', value: e?.contact.phone || '' }),
+    phone: el('input', { type: 'tel', placeholder: '98XXXXXXXX', value: e?.contact.phone || store.user.phone || '' }),
     photo: el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp' }),
   };
   f.desc.value = e?.description || '';
@@ -332,6 +408,7 @@ async function postForm(v, type, existing) {
     submit.disabled = true;
     try {
       const j = await api(e ? '/listings/' + e.id : '/listings', { method: e ? 'PATCH' : 'POST', form: fd });
+      if (!e && store.area && !inArea(store.area, j.listing.location)) store.area = null; // otherwise the new item would be missing from the list
       toast(e ? 'Saved.' : 'Your listing is live.'); location.replace(e ? '#/item/' + j.listing.id : '#/' + type);
     } catch (er) { err.textContent = er.message; submit.disabled = false; }
   });
@@ -358,7 +435,10 @@ route(/^\/login$/, 'Log in', async (v) => {
         store.set(j.accessToken, j.refreshToken); store.user = j.user; updateChrome(); pollNotifications();
         const after = sessionStorage.getItem('fl_after'); sessionStorage.removeItem('fl_after'); sessionStorage.removeItem('fl_msg');
         // Administrators always start in the admin view.
-        if (isAdmin()) { sessionStorage.setItem('fl_view', 'admin'); location.replace(/^#\/admin\//.test(after) ? after : '#/admin/overview'); }
+        // Someone who was posting or writing a message continues with that instead.
+        const resume = /^#\/(post|chat|item)\//.test(after);
+        if (isAdmin() && resume) { sessionStorage.setItem('fl_view', 'user'); location.replace(after); }
+        else if (isAdmin()) { sessionStorage.setItem('fl_view', 'admin'); location.replace(/^#\/admin\//.test(after) ? after : '#/admin/overview'); }
         else location.replace(after && !after.startsWith('#/admin') ? after : '#/found');
       } catch (er) { err.textContent = er.message; b.disabled = false; }
     });
@@ -370,12 +450,12 @@ route(/^\/login$/, 'Log in', async (v) => {
 
 route(/^\/account$/, 'My account', async (v) => {
   const postButtons = () => [
-    el('a', { class: 'btn primary block', href: '#/post/found' }, icon('cube'), 'Report Found Item'),
-    el('a', { class: 'btn block', href: '#/post/lost' }, icon('search'), 'Report Lost Item')];
+    el('a', { class: 'btn primary block', href: '#/post/found' }, icon('cube'), postTitle('found')),
+    el('a', { class: 'btn block', href: '#/post/lost' }, icon('search'), postTitle('lost'))];
   if (!loggedIn()) {
     pageBar('Account');
     return v.replaceChildren(el('div', { class: 'center tight' }, icon('account'), 'Browsing is open to everyone. Log in to post items, edit your listings and send messages.'),
-      el('a', { class: 'btn primary block', href: '#/login' }, 'Log in or create account'), el('div', { class: 'space' }), postButtons());
+      el('a', { class: 'btn primary block', href: '#/login', onclick: forgetAfter }, 'Log in or create account'), el('div', { class: 'space' }), postButtons());
   }
   const u = store.user; const j = await api('/listings' + qs({ mine: 'true', pageSize: 50 }));
   const changePw = async () => {
@@ -401,7 +481,7 @@ route(/^\/messages$/, 'Messages', async (v) => {
 });
 route(/^\/chat\/(new\/)?([0-9a-f-]{36})$/, 'Private message', async (v, isNew, id) => {
   if (!loggedIn()) return needLogin('Log in to send a private message.');
-  let cid = isNew ? null : id; let blocked = false, timer;
+  let cid = isNew ? (await api(`/listings/${id}/conversations`)).conversationId : id; let blocked = false, timer;
   const box = el('div', { class: 'chat' }); const input = el('textarea', { maxlength: 1000, placeholder: 'Write a message', style: 'min-height:48px' });
   const menu = el('div', { class: 'two' });
   async function load() {

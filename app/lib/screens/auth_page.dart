@@ -30,9 +30,9 @@ class _AuthPageState extends State<AuthPage> {
     final auth = context.read<AuthState>();
     try {
       if (_register) {
-        await auth.register(_name.text.trim(), _email.text.trim(), _password.text, phone: _phone.text.trim());
+        await auth.register(_name.text.trim(), _email.text.trim(), _password.text, phone: _phone.text.trim(), resume: widget.reason != null);
       } else {
-        await auth.login(_email.text.trim(), _password.text);
+        await auth.login(_email.text.trim(), _password.text, resume: widget.reason != null);
       }
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {

@@ -20,6 +20,7 @@ Automated = runs in CI on every push (`backend/test`, `app/test`). Manual = must
 | 14 | Website and admin view in Chrome (role-based start page, view switching, lost role, lists, menu, search, distance, details, login, posting with photo, contact options, 320 px to desktop, demo removal) | Automated `website.test.ts` | Automated |
 | 15 | Admin view in the app (same login, switching, role read from the server, lost role, demo deletion, 320 px to tablet) | Automated `app/test/admin_test.dart` | Automated |
 | 16 | Demo listings (labels, no contact, not counted, single and bulk removal, real listings untouched) and first-time production setup | Automated `demo.test.ts` | Automated |
+| 17 | Select Area, + button, Message and Call | Automated `website.test.ts`, `api.test.ts`, `app/test/area_post_contact_test.dart`; **camera, dialer and keyboard on a real phone are manual** | Both |
 
 ## Manual device checklist
 - [ ] Fresh install → lists load without login; drawer shows only *Found Item* and *Lost Item*.

@@ -62,3 +62,8 @@ export function listingView(r: any, viewer?: { id: string; role: string }) {
     ...(isOwner || isAdmin ? { removedAt: r.removed_at, removedReason: r.removed_reason } : {}),
   };
 }
+
+/** Lists never carry phone numbers of other people: a number is only sent with the opened item. */
+export function withoutPhone(v: ReturnType<typeof listingView>) {
+  return v.isOwner ? v : { ...v, contact: { ...v.contact, phone: null, canCall: false } };
+}

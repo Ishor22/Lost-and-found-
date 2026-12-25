@@ -55,6 +55,7 @@ function adminFrame(path, title) {
     el('a', { href: '#/found', onclick: () => switchView('user') }, icon('account'), 'User view'),
     el('a', { href: '#/logout' }, icon('logout'), 'Logout')]);
   const tab = (k, label, kids) => el('a', { href: '#/admin/' + k, 'aria-current': k === section ? 'page' : null }, kids(k === section, label));
+  $('#fab').hidden = true;
   $('#tabs').hidden = !['found', 'lost'].includes(section);
   $('#tabs').replaceChildren(
     tab('found', 'Found Listings', (on, l) => [icon(on ? 'cube' : 'cubeOutline'), l]),

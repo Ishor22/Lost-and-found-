@@ -47,18 +47,19 @@ class AuthState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _finish(Map<String, dynamic> j) async {
+  /// [resume]: the login was needed to post an item or write a message. That continues, also for administrators.
+  Future<void> _finish(Map<String, dynamic> j, bool resume) async {
     await api.saveTokens(j['accessToken'], j['refreshToken']);
     user = AppUser.fromJson(j['user']);
-    _userView = false;
+    _userView = resume;
     notifyListeners();
   }
 
-  Future<void> login(String email, String password) async =>
-      _finish(await api.post('/auth/login', {'email': email, 'password': password}));
+  Future<void> login(String email, String password, {bool resume = false}) async =>
+      _finish(await api.post('/auth/login', {'email': email, 'password': password}), resume);
 
-  Future<void> register(String name, String email, String password, {String? phone}) async => _finish(await api
-      .post('/auth/register', {'displayName': name, 'email': email, 'password': password, if (phone != null && phone.isNotEmpty) 'phone': phone}));
+  Future<void> register(String name, String email, String password, {String? phone, bool resume = false}) async => _finish(await api
+      .post('/auth/register', {'displayName': name, 'email': email, 'password': password, if (phone != null && phone.isNotEmpty) 'phone': phone}), resume);
 
   Future<void> logout() async {
     await api.clearTokens();

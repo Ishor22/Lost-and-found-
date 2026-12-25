@@ -42,16 +42,15 @@ class _AccountPageState extends State<AccountPage> {
   }
 
   Future<void> _post(String type) async {
-    if (!await ensureLoggedIn(context, reason: 'Log in or create an account to post an item.') || !mounted) return;
-    final posted = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => PostListingPage(type: type)));
-    if (!mounted) return;
+    final posted = await openPostForm(context, type);
+    if (posted == null || !mounted) return;
     posted == true ? Navigator.of(context).pop(type) : _load();
   }
 
   Widget _postButtons() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        FilledButton.icon(onPressed: () => _post('found'), icon: const CubeIcon(size: 22, color: Colors.white), label: const Text('Report Found Item')),
+        FilledButton.icon(onPressed: () => _post('found'), icon: const CubeIcon(size: 22, color: Colors.white), label: Text(postTitle('found'))),
         const SizedBox(height: 10),
-        OutlinedButton.icon(onPressed: () => _post('lost'), icon: const Icon(Icons.search), label: const Text('Report Lost Item')),
+        OutlinedButton.icon(onPressed: () => _post('lost'), icon: const Icon(Icons.search), label: Text(postTitle('lost'))),
       ]);
 
   @override

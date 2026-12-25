@@ -7,7 +7,7 @@ import { query } from '../db';
 import { HttpError, optionalAuth, requireAuth, wrap } from '../lib/http';
 import { deleteImages, processAndStoreImage } from '../lib/images';
 import { resolveLocation } from '../lib/locations';
-import { CATEGORIES, LISTING_JOINS, LISTING_SELECT, listingView } from '../lib/listingView';
+import { CATEGORIES, LISTING_JOINS, LISTING_SELECT, listingView, withoutPhone } from '../lib/listingView';
 import { PgRateLimitStore } from '../lib/rateLimitStore';
 import { findAndNotifyMatches } from '../lib/matching';
 import { notify } from '../lib/notify';
@@ -78,6 +78,7 @@ const listSchema = z.object({
   type: z.enum(['lost', 'found']).optional(),
   q: z.string().trim().max(80).optional(),
   category: z.enum(CATEGORIES).optional(),
+  provinceId: z.coerce.number().int().optional(),
   districtId: z.coerce.number().int().optional(),
   municipalityId: z.coerce.number().int().optional(),
   from: z.coerce.number().int().optional(),            // selected browsing location id (no GPS)
@@ -105,6 +106,7 @@ listingsRouter.get('/', optionalAuth, wrap(async (req, res) => {
   if (status !== 'all') where.push(`li.status = ${add(status)}`);
   if (q.type) where.push(`li.type = ${add(q.type)}`);
   if (q.category) where.push(`li.category = ${add(q.category)}`);
+  if (q.provinceId) where.push(`li.province_id = ${add(q.provinceId)}`);
   if (q.districtId) where.push(`li.district_id = ${add(q.districtId)}`);
   if (q.municipalityId) where.push(`li.municipality_id = ${add(q.municipalityId)}`);
   if (q.q) {
@@ -143,7 +145,7 @@ listingsRouter.get('/', optionalAuth, wrap(async (req, res) => {
        ${base} ORDER BY ${order} LIMIT ${limit} OFFSET ${offset}`, p);
   const total = rows.length ? Number(rows[0].total_count) : 0;
   res.json({
-    items: rows.map((r) => ({ ...listingView(r, req.user), locationRank: from ? r.rank : null })),
+    items: rows.map((r) => ({ ...withoutPhone(listingView(r, req.user)), locationRank: from ? r.rank : null })),
     page: q.page, pageSize: q.pageSize, total, sortedBy: from ? 'nearest' : 'newest',
   });
 }));
@@ -312,7 +314,7 @@ listingsRouter.get('/:id/matches', requireAuth, wrap(async (req, res) => {
     `SELECT ${LISTING_SELECT}, ms.score FROM match_suggestions ms JOIN listings li ON li.id = ms.${other} ${LISTING_JOINS}
       WHERE ms.${col} = $1 AND li.deleted_at IS NULL AND li.removed_at IS NULL AND li.status = 'active' ORDER BY ms.score DESC LIMIT 10`, [l.id]);
   res.json({ disclaimer: 'These are suggestions only. Always verify ownership before returning an item.',
-    items: rows.map((r) => ({ ...listingView(r, req.user), matchScore: Math.round(r.score * 100) / 100 })) });
+    items: rows.map((r) => ({ ...withoutPhone(listingView(r, req.user)), matchScore: Math.round(r.score * 100) / 100 })) });
 }));
 
 export const _internal = { fetchListing };

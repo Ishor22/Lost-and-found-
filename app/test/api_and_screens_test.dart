@@ -29,6 +29,8 @@ Widget host(ApiClient api, Widget child, {BrowseState? browse}) => MultiProvider
       child: MaterialApp(home: child),
     );
 
+bool enabled(WidgetTester t, String label) => t.widget<ButtonStyleButton>(find.ancestor(of: find.text(label), matching: find.bySubtype<ButtonStyleButton>())).enabled;
+
 void tall(WidgetTester t) {
   t.view.physicalSize = const Size(800, 3200);
   t.view.devicePixelRatio = 1.0;
@@ -99,27 +101,29 @@ void main() {
       expect(find.text('Manage your listing'), findsNothing);
     });
 
-    testWidgets('hides the Call button when the owner keeps the number private', (tester) async {
+    testWidgets('disables Call and says why when the owner keeps the number private', (tester) async {
       await open(tester, listingJson(call: false));
-      expect(find.text('Call'), findsNothing);
+      expect(enabled(tester, 'Call'), isFalse);
+      expect(find.text('The poster has not shared a phone number.'), findsOneWidget);
       expect(find.byTooltip('Call the poster'), findsNothing);
-      expect(find.text('Message'), findsOneWidget);
+      expect(enabled(tester, 'Message'), isTrue);
     });
 
     testWidgets('a demo listing is clearly labelled and offers no contact or report', (tester) async {
       await open(tester, {...listingJson(), 'isDemo': true});
       expect(find.textContaining('DEMO: this is an example, not a real'), findsOneWidget);
-      for (final t in ['Call', 'Message', 'Report']) {
-        expect(find.text(t), findsNothing);
-      }
-      expect(find.byIcon(Icons.call), findsNothing);
-      expect(find.byIcon(Icons.chat), findsNothing);
+      expect(enabled(tester, 'Call'), isFalse);
+      expect(enabled(tester, 'Message'), isFalse);
+      expect(find.text('Report'), findsNothing);
+      expect(find.byTooltip('Call the poster'), findsNothing);
+      expect(find.byTooltip('Message the poster'), findsNothing);
     });
 
-    testWidgets('hides Message for phone-only posters and shows no distance when it is unknown', (tester) async {
+    testWidgets('disables Message for phone-only posters and shows no distance when it is unknown', (tester) async {
       await open(tester, listingJson(msg: false, km: null));
-      expect(find.text('Call'), findsOneWidget);
-      expect(find.text('Message'), findsNothing);
+      expect(enabled(tester, 'Call'), isTrue);
+      expect(enabled(tester, 'Message'), isFalse);
+      expect(find.text('The poster prefers phone calls.'), findsOneWidget);
       expect(find.text('Thamel, Kathmandu'), findsOneWidget);
       expect(find.textContaining('km'), findsNothing);
     });
@@ -139,7 +143,8 @@ void main() {
       await tester.ensureVisible(find.text('Manage your listing'));
       expect(find.text('Mark as returned'), findsOneWidget);
       expect(find.text('Delete listing'), findsOneWidget);
-      expect(find.text('Message'), findsNothing);
+      expect(find.text('Message'), findsNothing); // nobody can message or call themselves
+      expect(find.text('Call'), findsNothing);
     });
   });
 
@@ -149,7 +154,7 @@ void main() {
       var calls = 0;
       final api = ApiClient(client: MockClient((r) async { calls++; return http.Response('{}', 201); }));
       await tester.pumpWidget(host(api, const PostListingPage(type: 'found')));
-      expect(find.text('Report Found Item'), findsOneWidget);
+      expect(find.text('Post Found Item'), findsOneWidget);
       await tester.ensureVisible(find.widgetWithText(FilledButton, 'Post'));
       await tester.tap(find.widgetWithText(FilledButton, 'Post'));
       await tester.pump();

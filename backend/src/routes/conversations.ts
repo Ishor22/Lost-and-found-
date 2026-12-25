@@ -31,6 +31,14 @@ async function participantConversation(id: string, userId: string) {
 }
 const otherOf = (c: any, me: string): string => (c.owner_id === me ? c.initiator_id : c.owner_id);
 
+// The caller's own conversation about a listing, so "Message" continues it instead of starting an empty one.
+listingMessagesRouter.get('/', requireAuth, wrap(async (req, res) => {
+  const listingId = String((req.params as any).id);
+  if (!uuid.safeParse(listingId).success) throw new HttpError(404, 'Listing not found');
+  const [c] = await query('SELECT id FROM conversations WHERE listing_id = $1 AND initiator_id = $2', [listingId, req.user!.id]);
+  res.json({ conversationId: c?.id ?? null });
+}));
+
 // Start a conversation about a listing (first message included).
 listingMessagesRouter.post('/', requireAuth, msgLimiter, wrap(async (req, res) => {
   const listingId = String((req.params as any).id);
@@ -89,7 +97,8 @@ conversationsRouter.get('/:id/messages', requireAuth, wrap(async (req, res) => {
   await query('UPDATE messages SET read_at = now() WHERE conversation_id=$1 AND sender_id <> $2 AND read_at IS NULL', [c.id, me]);
   await query(`UPDATE notifications SET read_at = now() WHERE user_id=$1 AND conversation_id=$2 AND kind='message' AND read_at IS NULL`, [me, c.id]);
   const rows = await query(
-    `SELECT id, sender_id, body, created_at FROM messages WHERE conversation_id=$1 AND ($2::timestamptz IS NULL OR created_at > $2) ORDER BY created_at LIMIT 500`, [c.id, after]);
+    `SELECT * FROM (SELECT id, sender_id, body, created_at FROM messages WHERE conversation_id=$1 AND ($2::timestamptz IS NULL OR created_at > $2)
+       ORDER BY created_at DESC LIMIT 500) latest ORDER BY created_at`, [c.id, after]);
   const [info] = await query(
     `SELECT li.id, li.title, u.display_name AS other_name FROM listings li, users u WHERE li.id=$1 AND u.id=$2`, [c.listing_id, otherOf(c, me)]);
   res.json({ listingId: info.id, listingTitle: info.title, otherName: info.other_name,

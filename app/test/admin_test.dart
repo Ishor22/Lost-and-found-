@@ -130,7 +130,7 @@ void main() {
     expect(find.text('Found Items'), findsOneWidget);
     await t.tap(find.byTooltip('My account'));
     await t.pumpAndSettle();
-    expect(find.text('Report Found Item'), findsOneWidget);
+    expect(find.text('Post Found Item'), findsOneWidget);
     await t.tap(find.text('Admin view'));
     await t.pumpAndSettle();
     expect(find.text('Overview'), findsOneWidget);

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { query } from '../src/db';
 import { api, loc, newAdmin, newUser, pool, png, post, resetDb } from './helpers';
 
 beforeAll(resetDb);
@@ -112,6 +113,16 @@ describe('location sorting and distance (no GPS)', () => {
     expect(detail.body.listing.location).toMatchObject({ district: 'Kaski', municipality: 'Pokhara Metropolitan City' });
   });
 
+  it('filters by province, district and municipality', async () => {
+    const u = await newUser(); await post(u, { title: 'Areaword one', locationId: String(await loc('Thamel')) }); await post(u, { title: 'Areaword two', locationId: String(await loc('Kaski')) }); await post(u, { title: 'Areaword three' });
+    const found = async (qs: string) => (await api().get('/api/v1/listings?q=areaword&' + qs)).body.items.map((i: any) => i.title).sort();
+    expect(await found(`provinceId=${await loc('Bagmati Province')}`)).toEqual(['Areaword one']);
+    expect(await found(`provinceId=${await loc('Gandaki Province')}`)).toEqual(['Areaword two']);
+    expect(await found(`districtId=${await loc('Kathmandu')}`)).toEqual(['Areaword one']);
+    expect(await found(`municipalityId=${await loc('Kathmandu Metropolitan City')}`)).toEqual(['Areaword one']);
+    expect(await found('')).toHaveLength(3);
+  });
+
   it('falls back to newest-first without a browsing location', async () => {
     const r = await api().get('/api/v1/listings?type=found&q=Sort');
     expect(r.body.sortedBy).toBe('newest');
@@ -217,6 +228,20 @@ describe('private messaging', () => {
     expect((await api().post(`/api/v1/listings/${l.id}/conversations`).set(finder.auth).send({ body: 'again' })).status).toBe(403);
     expect((await api().delete(`/api/v1/conversations/${cid}/block`).set(owner.auth)).status).toBe(204);
     expect((await api().post(`/api/v1/conversations/${cid}/messages`).set(finder.auth).send({ body: 'thanks' })).status).toBe(201);
+  });
+
+  it('finds the caller’s own conversation about a listing and nobody else’s', async () => {
+    const owner = await newUser(); const a = await newUser(); const b = await newUser();
+    const l = (await post(owner, { title: 'Continue me' })).body.listing; const url = `/api/v1/listings/${l.id}/conversations`;
+    const cid = (await api().post(url).set(a.auth).send({ body: 'one' })).body.conversationId;
+    expect((await api().get(url)).status).toBe(401);
+    expect((await api().get(url).set(a.auth)).body).toEqual({ conversationId: cid });
+    expect((await api().get(url).set(b.auth)).body).toEqual({ conversationId: null });
+    expect((await api().get(url).set(owner.auth)).body).toEqual({ conversationId: null });
+    // a very long conversation still shows its newest messages
+    await query(`INSERT INTO messages (conversation_id, sender_id, body, created_at) SELECT $1, $2, 'old ' || n, now() - interval '1 day' + n * interval '1 second' FROM generate_series(1, 510) n`, [cid, owner.id]);
+    const items = (await api().get(`/api/v1/conversations/${cid}/messages`).set(a.auth)).body.items;
+    expect(items).toHaveLength(500); expect(items.at(-1).body).toBe('one'); expect(items.at(-2).body).toBe('old 510');
   });
 
   it('does not allow messaging phone-only listings', async () => {

@@ -40,11 +40,13 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   Future<void> _load({bool quiet = false}) async {
-    if (_cid == null) {
-      setState(() => _loading = false);
-      return;
-    }
     try {
+      if (_cid == null) {
+        // Continues the earlier conversation about this item, if there is one.
+        if (!quiet) _cid = (await context.read<ApiClient>().get('/listings/${widget.listingId}/conversations'))['conversationId'];
+        if (!mounted) return;
+        if (_cid == null) return setState(() { _loading = false; _error = null; });
+      }
       final j = await context.read<ApiClient>().get('/conversations/$_cid/messages');
       if (!mounted) return;
       final msgs = (j['items'] as List).map((e) => ChatMessage.fromJson(e)).toList();
@@ -115,8 +117,8 @@ class _ChatPageState extends State<ChatPage> {
     return Scaffold(
       appBar: AppBar(
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(_otherName ?? 'Private message', style: t.textTheme.titleMedium),
-          Text(widget.listingTitle, style: t.textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(_otherName ?? 'Private message', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Colors.white)),
+          Text(widget.listingTitle, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w400, color: Colors.white), maxLines: 1, overflow: TextOverflow.ellipsis),
         ]),
         actions: [
           if (_cid != null)

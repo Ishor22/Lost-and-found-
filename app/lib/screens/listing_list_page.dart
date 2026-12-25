@@ -7,6 +7,7 @@ import '../state/browse_state.dart';
 import '../theme.dart';
 import '../utils.dart';
 import '../widgets/app_frame.dart';
+import '../widgets/area_sheet.dart';
 import '../widgets/listing_card.dart';
 import 'listing_detail_page.dart';
 import 'location_picker_page.dart';
@@ -19,7 +20,7 @@ class ListingListPage extends StatefulWidget {
   State<ListingListPage> createState() => _ListingListPageState();
 }
 
-class _ListingListPageState extends State<ListingListPage> {
+class _ListingListPageState extends State<ListingListPage> with WidgetsBindingObserver {
   final _scroll = ScrollController();
   final _search = TextEditingController();
   final List<Listing> _items = [];
@@ -28,6 +29,7 @@ class _ListingListPageState extends State<ListingListPage> {
   int _request = 0; // answers to an outdated search or sort order are ignored
   String? _error, _category;
   int? _lastFrom;
+  Area? _lastArea;
   late BrowseState _browse;
 
   @override
@@ -35,6 +37,8 @@ class _ListingListPageState extends State<ListingListPage> {
     super.initState();
     _browse = context.read<BrowseState>();
     _lastFrom = _browse.location?.id;
+    _lastArea = _browse.area;
+    WidgetsBinding.instance.addObserver(this);
     _browse.addListener(_onBrowseChanged);
     _scroll.addListener(() {
       if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 400) _load();
@@ -43,14 +47,21 @@ class _ListingListPageState extends State<ListingListPage> {
   }
 
   void _onBrowseChanged() {
-    if (_browse.location?.id != _lastFrom) {
+    if (_browse.location?.id != _lastFrom || _browse.area != _lastArea) {
+      _lastArea = _browse.area;
       _lastFrom = _browse.location?.id;
       _reload();
     }
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _freshen();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _browse.removeListener(_onBrowseChanged);
     _scroll.dispose();
     _search.dispose();
@@ -72,18 +83,29 @@ class _ListingListPageState extends State<ListingListPage> {
 
   bool get _hasMore => _items.length < _total;
 
+  Future<ListingPage> _ask(int page, [int pageSize = 20]) => context.read<ApiClient>().listings(
+        type: widget.type, q: _search.text.trim(), category: _category, from: _browse.location?.id, area: _browse.area, page: page, pageSize: pageSize);
+
+  /// Shows what changed elsewhere (for example on the website) without losing the place in the list.
+  Future<void> _freshen() async {
+    final pages = _page - 1, request = _request;
+    if (_loading || pages < 1 || pages > 2) return;
+    try {
+      final res = await _ask(1, pages * 20);
+      if (!mounted || request != _request || _page - 1 != pages) return;
+      setState(() {
+        _items..clear()..addAll(res.items);
+        _total = res.total;
+      });
+    } catch (_) {/* the list on screen stays */}
+  }
+
   Future<void> _load() async {
     if (_loading || (_loadedOnce && !_hasMore)) return;
     final request = _request;
     setState(() => _loading = true);
     try {
-      final res = await context.read<ApiClient>().listings(
-            type: widget.type,
-            q: _search.text.trim(),
-            category: _category,
-            from: _browse.location?.id,
-            page: _page,
-          );
+      final res = await _ask(_page);
       if (!mounted || request != _request) return;
       setState(() {
         _items.addAll(res.items);
@@ -104,6 +126,7 @@ class _ListingListPageState extends State<ListingListPage> {
   Widget build(BuildContext context) {
     // Keeps the content readable on tablets and in landscape.
     final side = math.max(0.0, (MediaQuery.sizeOf(context).width - 720) / 2);
+    final area = context.select<BrowseState, Area?>((b) => b.area);
     return RefreshIndicator(
       onRefresh: _reload,
       child: CustomScrollView(
@@ -111,11 +134,12 @@ class _ListingListPageState extends State<ListingListPage> {
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           SliverToBoxAdapter(child: _header(side)),
+          if (area != null) SliverToBoxAdapter(child: ChosenArea(area: area, side: side)),
           SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: side),
             sliver: SliverToBoxAdapter(child: _sectionRow()),
           ),
-          SliverPadding(padding: EdgeInsets.fromLTRB(side + 10, 2, side + 10, 16), sliver: _list()),
+          SliverPadding(padding: EdgeInsets.fromLTRB(side + 10, 2, side + 10, 92), sliver: _list()), // bottom: the last card can be scrolled clear of the + button
         ],
       ),
     );
@@ -126,6 +150,7 @@ class _ListingListPageState extends State<ListingListPage> {
       side: side,
       title: _isFound ? 'Found Items' : 'Lost Items',
       subtitle: _isFound ? 'Find something that belongs to you.' : 'Search for something you’ve lost.',
+      action: const AreaButton(),
       search: BandSearch(controller: _search, hint: _isFound ? 'Search found items…' : 'Search lost items…', onSearch: _reload),
     );
   }
@@ -156,11 +181,17 @@ class _ListingListPageState extends State<ListingListPage> {
       return const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.only(top: 72), child: Center(child: CircularProgressIndicator())));
     }
     if (_items.isEmpty) {
-      return const SliverToBoxAdapter(
+      final area = _browse.area;
+      return SliverToBoxAdapter(
         child: Column(children: [
-          SizedBox(height: 56),
-          Icon(Icons.inbox_outlined, size: 48, color: AppColors.green),
-          Padding(padding: EdgeInsets.all(16), child: Text('No items found yet.', textAlign: TextAlign.center)),
+          const SizedBox(height: 56),
+          const Icon(Icons.inbox_outlined, size: 48, color: AppColors.green),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(area == null ? 'No items found yet.' : 'No ${widget.type} items in ${area.name} yet.', textAlign: TextAlign.center),
+          ),
+          if (area != null)
+            OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size(160, 48)), onPressed: () => _browse.setArea(null), child: const Text('Show all areas')),
         ]),
       );
     }
@@ -184,7 +215,7 @@ class _ListingListPageState extends State<ListingListPage> {
 
   Future<void> _open(Listing l) async {
     final deleted = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => ListingDetailPage(listingId: l.id, initial: l)));
-    if (deleted == true && mounted) _reload();
+    if (mounted) deleted == true ? _reload() : _freshen(); // it may have been edited or closed
   }
 
   Future<void> _sortSheet() async {
@@ -205,8 +236,8 @@ class _ListingListPageState extends State<ListingListPage> {
         return SafeArea(
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              option('nearby', Icons.location_on, 'Nearby first', loc == null ? 'Choose your area' : 'Near ${loc.name}', loc != null),
-              if (loc != null) option('change', Icons.edit_location_alt_outlined, 'Change area', null, false),
+              option('nearby', Icons.location_on, 'Nearby first', loc == null ? 'Choose a place near you' : 'Near ${loc.name}', loc != null),
+              if (loc != null) option('change', Icons.edit_location_alt_outlined, 'Change place', null, false),
               option('newest', Icons.schedule, 'Newest first', null, loc == null),
               const Divider(color: AppColors.border),
               Padding(

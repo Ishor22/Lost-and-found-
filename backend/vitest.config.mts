@@ -13,7 +13,7 @@ export default defineConfig({
       POST_RATE_LIMIT: '1000',
       MESSAGE_RATE_LIMIT: '1000',
       UPLOAD_DIR: process.env.TEST_UPLOAD_DIR ?? '.test-uploads',
-      PUBLIC_BASE_URL: 'http://localhost:18080',
+      PUBLIC_BASE_URL: process.env.TEST_BASE_URL ?? 'http://localhost:18080',
       NODE_ENV: 'test',
     },
   },

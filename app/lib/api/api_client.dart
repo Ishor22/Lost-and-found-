@@ -133,16 +133,16 @@ class ApiClient {
 
   // ---- Typed helpers -------------------------------------------------------
   Future<List<LocationItem>> locations({int? parentId, String? search, String? kind}) async {
-    final j = await get('/locations', {'parentId': parentId, 'search': search, 'kind': kind, 'limit': 50});
+    final j = await get('/locations', {'parentId': parentId, 'search': search, 'kind': kind, 'limit': 100});
     return (j['items'] as List).map((e) => LocationItem.fromJson(e)).toList();
   }
 
   Future<ListingPage> listings({
-    String? type, String? q, String? category, int? from, bool mine = false, String? status, int page = 1,
+    String? type, String? q, String? category, int? from, bool mine = false, String? status, int page = 1, int pageSize = 20, Area? area,
   }) async {
     final j = await get('/listings', {
       'type': type, 'q': q, 'category': category, 'from': from, 'mine': mine ? 'true' : null,
-      'status': status, 'page': page, 'pageSize': 20,
+      'status': status, 'page': page, 'pageSize': pageSize, ...?area?.query,
     });
     return ListingPage((j['items'] as List).map((e) => Listing.fromJson(e)).toList(), j['total'] ?? 0);
   }

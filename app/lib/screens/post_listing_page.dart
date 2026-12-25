@@ -4,8 +4,18 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../api/api_client.dart';
 import '../models.dart';
+import '../state/auth_state.dart';
+import '../state/browse_state.dart';
 import '../utils.dart';
 import 'location_picker_page.dart';
+
+String postTitle(String type) => type == 'lost' ? 'Post Lost Item' : 'Post Found Item';
+
+/// Opens the form for [type], after the login when needed. Returns true when an item was posted, null when the login was cancelled.
+Future<bool?> openPostForm(BuildContext context, String type) async {
+  if (!await ensureLoggedIn(context, reason: 'Log in or create an account to post an item.') || !context.mounted) return null;
+  return await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => PostListingPage(type: type))) ?? false;
+}
 
 /// Create a lost/found listing, or edit an existing one when [existing] is given.
 class PostListingPage extends StatefulWidget {
@@ -38,6 +48,7 @@ class _PostListingPageState extends State<PostListingPage> {
   @override
   void initState() {
     super.initState();
+    if (_phone.text.isEmpty) _phone.text = context.read<AuthState>().user?.phone ?? ''; // the number of the account
     final e = widget.existing;
     if (e != null) {
       _category = e.category;
@@ -101,7 +112,10 @@ class _PostListingPageState extends State<PostListingPage> {
       if (_editing) {
         await api.multipart('PATCH', '/listings/${widget.existing!.id}', fields, _image);
       } else {
-        await api.multipart('POST', '/listings', fields, _image);
+        final browse = context.read<BrowseState>();
+        final posted = Listing.fromJson((await api.multipart('POST', '/listings', fields, _image))['listing']);
+        // Otherwise the new item would be missing from the list.
+        if (!(browse.area?.contains(posted) ?? true)) await browse.setArea(null);
       }
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
@@ -117,7 +131,7 @@ class _PostListingPageState extends State<PostListingPage> {
     final needsPhone = _pref != 'message';
     final hasExistingImage = _editing && widget.existing!.thumbUrl != null && !_removeImage && _image == null;
     return Scaffold(
-      appBar: AppBar(title: Text(_editing ? 'Edit listing' : (_isLost ? 'Report Lost Item' : 'Report Found Item'))),
+      appBar: AppBar(title: Text(_editing ? 'Edit listing' : postTitle(widget.type))),
       body: SafeArea(
         child: Form(
           key: _form,

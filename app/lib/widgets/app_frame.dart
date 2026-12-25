@@ -157,10 +157,15 @@ class FoundLostTabs extends StatelessWidget {
 
 /// Dark green area with the page title and, on lists, the search field.
 class PageBand extends StatelessWidget {
-  const PageBand({super.key, required this.side, required this.title, required this.subtitle, this.search});
+  const PageBand({super.key, required this.side, required this.title, required this.subtitle, this.search, this.action});
   final double side;
   final String title, subtitle;
   final Widget? search;
+
+  /// Button at the top right.
+  final Widget? action;
+
+  Widget get _title => Text(title, style: const TextStyle(color: Colors.white, fontSize: 38, height: 1.2, fontWeight: FontWeight.w700));
 
   @override
   Widget build(BuildContext context) => Container(
@@ -168,7 +173,14 @@ class PageBand extends StatelessWidget {
         color: AppColors.greenDark,
         padding: EdgeInsets.fromLTRB(side + 18, 10, side + 18, 14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: const TextStyle(color: Colors.white, fontSize: 38, height: 1.2, fontWeight: FontWeight.w700)),
+          if (action == null)
+            _title
+          else
+            Row(children: [
+              Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: _title)),
+              const SizedBox(width: 10),
+              action!,
+            ]),
           const SizedBox(height: 4),
           Text(subtitle, style: const TextStyle(color: Colors.white, fontSize: 17)),
           if (search != null) ...[const SizedBox(height: 18), search!] else const SizedBox(height: 4),

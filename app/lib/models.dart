@@ -19,6 +19,29 @@ class LocationItem {
   Map<String, dynamic> toJson() => {'id': id, 'kind': kind, 'name': name, 'path': path, 'hasCoordinates': hasCoordinates};
 }
 
+/// The area chosen with "Select Area". Only [province] is required.
+class Area {
+  Area(this.province, [this.district, this.municipality]);
+  final LocationItem province;
+  final LocationItem? district, municipality;
+  String get name => (municipality ?? district ?? province).name;
+  String get label => [municipality?.name, district?.name, province.name].nonNulls.join(', ');
+
+  /// Only the most exact level is needed to filter on the server.
+  Map<String, dynamic> get query => municipality != null
+      ? {'municipalityId': municipality!.id}
+      : district != null ? {'districtId': district!.id} : {'provinceId': province.id};
+
+  bool contains(Listing l) =>
+      province.name == l.province && (district == null || district!.name == l.district) && (municipality == null || municipality!.name == l.municipality);
+
+  factory Area.fromJson(Map<String, dynamic> j) {
+    LocationItem? at(String k) => j[k] == null ? null : LocationItem.fromJson(j[k]);
+    return Area(at('province')!, at('district'), at('municipality'));
+  }
+  Map<String, dynamic> toJson() => {'province': province.toJson(), 'district': district?.toJson(), 'municipality': municipality?.toJson()};
+}
+
 class Category {
   const Category(this.key, this.label);
   final String key, label;

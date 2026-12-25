@@ -19,7 +19,7 @@ Map<String, dynamic> json({String? thumb, double? km, String? label = 'Thamel, K
 class FakeApi extends ApiClient {
   final types = <String?>[];
   @override
-  Future<ListingPage> listings({String? type, String? q, String? category, int? from, bool mine = false, String? status, int page = 1}) async {
+  Future<ListingPage> listings({String? type, String? q, String? category, int? from, bool mine = false, String? status, int page = 1, int pageSize = 20, Area? area}) async {
     types.add(type);
     return ListingPage([Listing.fromJson(json(km: 1.4))], 1);
   }
@@ -122,7 +122,7 @@ void main() {
     expect(find.text('Newest first'), findsOneWidget);
     await tester.tap(find.text('Newest first'));
     await tester.pumpAndSettle();
-    expect(find.text('Choose your area'), findsOneWidget);
+    expect(find.text('Choose a place near you'), findsOneWidget);
     expect(find.text('Wallets'), findsOneWidget); // category filter is still available
   });
 
@@ -136,9 +136,9 @@ void main() {
     await pumpHome(tester, FakeApi());
     await tester.tap(find.byTooltip('Log in'));
     await tester.pumpAndSettle();
-    expect(find.text('Report Found Item'), findsOneWidget);
-    await tester.ensureVisible(find.text('Report Lost Item'));
-    await tester.tap(find.text('Report Lost Item'));
+    expect(find.text('Post Found Item'), findsOneWidget);
+    await tester.ensureVisible(find.text('Post Lost Item'));
+    await tester.tap(find.text('Post Lost Item'));
     await tester.pumpAndSettle();
     expect(find.text('Log in or create an account to post an item.'), findsOneWidget);
   });
@@ -148,7 +148,13 @@ void main() {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await pumpHome(tester, FakeApi(), browse: BrowseState()..location = LocationItem(id: 5, kind: 'municipality', name: 'Kathmandu'));
+      await pumpHome(tester, FakeApi(), browse: BrowseState()..location = LocationItem(id: 5, kind: 'municipality', name: 'Kathmandu')
+        ..area = Area(LocationItem(id: 1, kind: 'province', name: 'Bagmati Province'), LocationItem(id: 2, kind: 'district', name: 'Kathmandu'), LocationItem(id: 5, kind: 'municipality', name: 'Kathmandu Metropolitan City')));
+      await tester.tap(find.text('Select Area'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
       tester.firstState<ScaffoldState>(find.byType(Scaffold)).openDrawer();
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
