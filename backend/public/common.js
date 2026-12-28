@@ -23,11 +23,18 @@ const qs = (o) => { const p = new URLSearchParams(); for (const [k, v] of Object
 const ago = (d) => { const m = Math.floor((Date.now() - new Date(d)) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.floor(m / 60) + ' h ago' : m < 10080 ? Math.floor(m / 1440) + ' d ago' : new Date(d).toLocaleDateString(); };
 const distText = (km) => (km == null ? null : km < 1 ? '< 1 km' : Math.round(km) + ' km'); // null = unknown, never invented
 
-// "New Baneshwor, Kathmandu" / "Pokhara, Kaski" / "Lalitpur", like the Android app.
-function placeText(loc, full) {
-  const level = loc.municipality?.replace(/ (Sub-Metropolitan City|Metropolitan City|Rural Municipality|Municipality)$/, '');
-  const parts = (full ? [loc.customPlace, loc.place || level, loc.district] : [loc.place || loc.customPlace || level, loc.district]).filter(Boolean);
+const shortLevel = (name) => name?.replace(/ (Sub-Metropolitan City|Metropolitan City|Rural Municipality|Municipality)$/, '');
+// "New Baneshwor, Kathmandu" / "Pokhara, Kaski" / "Lalitpur", like the Android app. What the poster typed comes first.
+function placeText(loc) {
+  const level = shortLevel(loc.municipality);
+  const parts = [loc.customPlace || loc.place || level, loc.district].filter(Boolean);
   return parts.filter((p, i) => parts.findIndex((x) => x.toLowerCase() === p.toLowerCase()) === i).join(', ') || loc.province || loc.label || 'Location not specified';
+}
+
+/** One line for a card: a long specific location is shortened, the district after it stays readable. */
+function whereLine(text, district) {
+  const tail = district && text.endsWith(', ' + district) ? ', ' + district : '';
+  return el('div', { class: 'where' }, icon('pin'), el('span', {}, tail ? text.slice(0, -tail.length) : text), tail ? el('span', { class: 'tail' }, tail) : null);
 }
 
 // ---- icons (Material, same as the app) ----------------------------------------
@@ -78,14 +85,20 @@ function tieLabels(form) {
   form.querySelectorAll('label + input, label + select, label + textarea').forEach((f) => { f.id ||= 'f' + ++fieldId; f.previousElementSibling.htmlFor = f.id; });
   return form;
 }
+// ---- pictures: a photo of the item, or a sample picture that is always marked as SAMPLE ---------
+const hasPicture = (l) => !!(l.imageUrl || l.sample);
+const sampleBadge = () => el('span', { class: 'sample' }, 'SAMPLE');
+const sampleNote = (l) => (l.sample ? el('p', { class: 'notice' }, 'Sample picture. It only shows the kind of item and is not a photo of this item.') : null);
+const bigPhoto = (l) => (l.imageUrl ? el('button', { class: 'photo', onclick: () => zoomPhoto(l), 'aria-label': 'Open photo full screen' }, el('img', { src: l.imageUrl, alt: l.title }))
+  : l.sample ? el('div', { class: 'photo is-sample' }, el('img', { src: l.sample.url, alt: 'Sample picture: ' + l.sample.name }), sampleBadge()) : null);
 // ---- listing card (the same for found and lost) -------------------------------------
 function card(l, { status = false, note = null, base = '#/item/' } = {}) {
   const d = distText(l.distanceKm);
   return el('a', { class: 'item', href: base + l.id },
-    el('div', { class: 'pic' }, l.thumbUrl ? el('img', { src: l.thumbUrl, alt: '', loading: 'lazy', width: 96, height: 96 }) : icon('image'), l.isDemo ? el('span', { class: 'demo' }, 'DEMO') : null),
+    el('div', { class: 'pic' }, l.thumbUrl || l.sample ? el('img', { src: l.thumbUrl || l.sample.url, alt: '', loading: 'lazy', width: 96, height: 96 }) : icon('image'), l.isDemo ? el('span', { class: 'demo' }, 'DEMO') : l.sample ? sampleBadge() : null),
     el('div', { class: 'body' },
       el('div', { class: 't' }, el('span', {}, l.title), l.removedAt && note ? el('span', { class: 'pill bad' }, 'hidden') : null, status && l.status !== 'active' ? el('span', { class: 'pill grey' }, l.status) : null, d ? el('span', { class: 'pill' }, d) : null),
-      el('div', { class: 'where' }, icon('pin'), el('span', {}, placeText(l.location))),
+      whereLine(placeText(l.location), l.location.district),
       note ? el('div', { class: 'd note' }, note) : l.description ? el('div', { class: 'd' }, l.description) : null));
 }
 

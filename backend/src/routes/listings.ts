@@ -1,4 +1,5 @@
-import { Router, Request } from 'express';
+import { randomUUID } from 'crypto';
+import { Router, Request, Response } from 'express';
 import multer from 'multer';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
@@ -6,9 +7,10 @@ import { config } from '../config';
 import { query } from '../db';
 import { HttpError, optionalAuth, requireAuth, wrap } from '../lib/http';
 import { deleteImages, processAndStoreImage } from '../lib/images';
-import { resolveLocation } from '../lib/locations';
+import { resolveDistrict, resolveLocation } from '../lib/locations';
 import { CATEGORIES, LISTING_JOINS, LISTING_SELECT, listingView, withoutPhone } from '../lib/listingView';
 import { PgRateLimitStore } from '../lib/rateLimitStore';
+import { isSampleKey, matchSample, sampleKey } from '../lib/samples';
 import { findAndNotifyMatches } from '../lib/matching';
 import { notify } from '../lib/notify';
 import { phoneSchema } from './auth';
@@ -34,6 +36,7 @@ const fields = {
   description: z.string().trim().max(2000),
   eventDate: opt(z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')),
   locationId: opt(z.coerce.number().int().positive()),
+  districtId: opt(z.coerce.number().int().positive()),  // with customPlace: the two location fields of the form
   customPlace: opt(z.string().trim().max(120)),
   phone: opt(phoneSchema),
   contactPreference: z.enum(['phone', 'message', 'both']),
@@ -46,16 +49,20 @@ const createSchema = z.object({
   description: fields.description.default(''),
   contactPreference: fields.contactPreference.default('message'),
   showPhone: bool.default(true),
+  useSample: bool.default(false),          // without a photo: use the sample picture that belongs to the name
+  submissionId: opt(z.string().uuid()),    // chosen by the form, so sending it again never creates a second listing
 });
 const updateSchema = z.object({
   title: fields.title.optional(), category: fields.category.optional(), description: fields.description.optional(),
   eventDate: z.preprocess((v) => (v === '' ? null : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional()),
   locationId: z.preprocess((v) => (v === '' ? null : v), z.coerce.number().int().positive().nullable().optional()),
+  districtId: fields.districtId,
   customPlace: z.preprocess((v) => (v === '' ? null : v), z.string().trim().max(120).nullable().optional()),
   phone: z.preprocess((v) => (v === '' ? null : v), phoneSchema.nullable().optional()),
   contactPreference: fields.contactPreference.optional(),
   showPhone: bool.optional(),
   removeImage: bool.optional(),
+  useSample: bool.optional(),
 });
 
 function validateContact(pref: string, phone: string | null | undefined, showPhone: boolean) {
@@ -64,7 +71,13 @@ function validateContact(pref: string, phone: string | null | undefined, showPho
   if (showPhone && !phone && pref !== 'message') throw new HttpError(400, 'A phone number is required to show it', 'validation');
 }
 
-async function locationColumns(locationId: number | null | undefined) {
+async function locationColumns(locationId: number | null | undefined, districtId?: number, specific?: string | null) {
+  if (districtId) {
+    if (!specific) throw new HttpError(400, 'Please enter the specific location', 'validation');
+    const at = await resolveDistrict(districtId, specific);
+    if (!at) throw new HttpError(400, 'Unknown district', 'validation');
+    return { location_id: at.id, province_id: at.provinceId, district_id: at.districtId, municipality_id: at.municipalityId };
+  }
   if (!locationId) return { location_id: null, province_id: null, district_id: null, municipality_id: null };
   const loc = await resolveLocation(locationId);
   if (!loc) throw new HttpError(400, 'Unknown location', 'validation');
@@ -81,6 +94,7 @@ const listSchema = z.object({
   provinceId: z.coerce.number().int().optional(),
   districtId: z.coerce.number().int().optional(),
   municipalityId: z.coerce.number().int().optional(),
+  place: z.string().trim().max(120).optional(),         // words of the specific location
   from: z.coerce.number().int().optional(),            // selected browsing location id (no GPS)
   mine: bool.optional(),
   status: z.enum(['active', 'returned', 'closed', 'all']).optional(),
@@ -109,6 +123,13 @@ listingsRouter.get('/', optionalAuth, wrap(async (req, res) => {
   if (q.provinceId) where.push(`li.province_id = ${add(q.provinceId)}`);
   if (q.districtId) where.push(`li.district_id = ${add(q.districtId)}`);
   if (q.municipalityId) where.push(`li.municipality_id = ${add(q.municipalityId)}`);
+  if (q.place) {
+    // Every word must occur, whatever the capitals, spaces and punctuation; or the whole text when spaces are ignored ("newbaneshwor").
+    const plain = (s: string) => s.toLowerCase().replace(/[\s,.;:()/-]+/g, ' ').trim();
+    const text = `regexp_replace(lower(concat_ws(' ', li.custom_place, l.name, m.name, d.name)), '[[:space:],.;:()/-]+', ' ', 'g')`;
+    const all = plain(q.place).split(' ').filter(Boolean).map((w) => `${text} LIKE ${add(`%${escLike(w)}%`)}`);
+    if (all.length) where.push(`((${all.join(' AND ')}) OR replace(${text}, ' ', '') LIKE ${add(`%${escLike(plain(q.place).replace(/ /g, ''))}%`)})`);
+  }
   if (q.q) {
     const like = add(`%${escLike(q.q)}%`);
     where.push(`(li.title ILIKE ${like} OR li.custom_place ILIKE ${like} OR li.category::text ILIKE ${like}
@@ -171,11 +192,22 @@ listingsRouter.get('/:id', optionalAuth, wrap(async (req, res) => {
   res.json({ listing: listingView(await fetchListing(String(req.params.id), req, from), req.user) });
 }));
 
+/** Answers a form that was already accepted with the listing it created. */
+async function alreadySent(id: string, req: Request, res: Response) {
+  const [l] = await query('SELECT owner_id, deleted_at FROM listings WHERE id = $1', [id]);
+  if (!l) return false;
+  if (l.owner_id !== req.user!.id || l.deleted_at) throw new HttpError(409, 'You already posted this item a moment ago', 'duplicate');
+  res.json({ listing: listingView(await fetchListing(id, req), req.user) });
+  return true;
+}
+
 // ---- Create ---------------------------------------------------------------
 listingsRouter.post('/', requireAuth, postLimiter, upload.single('image'), wrap(async (req, res) => {
   const b = createSchema.parse(req.body);
   validateContact(b.contactPreference, b.phone, b.showPhone);
-  const loc = await locationColumns(b.locationId);
+  const loc = await locationColumns(b.locationId, b.districtId, b.customPlace);
+
+  if (b.submissionId && (await alreadySent(b.submissionId, req, res))) return;
 
   // Duplicate-submission guard: same user, type and title within 10 minutes.
   const dup = await query(
@@ -183,14 +215,21 @@ listingsRouter.post('/', requireAuth, postLimiter, upload.single('image'), wrap(
     [req.user!.id, b.type, b.title]);
   if (dup.length) throw new HttpError(409, 'You already posted this item a moment ago', 'duplicate');
 
-  const img = req.file ? await processAndStoreImage(req.file.buffer) : null;
+  const stored = req.file ? await processAndStoreImage(req.file.buffer) : null;
+  const sample = !stored && b.useSample ? matchSample(b.title, b.category) : null;
+  const img = stored ?? (sample ? { imageKey: sampleKey(sample.key), thumbKey: null } : null);
   const [row] = await query(
-    `INSERT INTO listings (owner_id, type, title, category, description, event_date, location_id, province_id, district_id, municipality_id,
+    `INSERT INTO listings (id, owner_id, type, title, category, description, event_date, location_id, province_id, district_id, municipality_id,
        custom_place, image_key, thumb_key, phone, contact_pref, show_phone)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id`,
-    [req.user!.id, b.type, b.title, b.category, b.description, b.eventDate ?? null, loc.location_id, loc.province_id, loc.district_id,
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) ON CONFLICT (id) DO NOTHING RETURNING id`,
+    [b.submissionId ?? randomUUID(), req.user!.id, b.type, b.title, b.category, b.description, b.eventDate ?? null, loc.location_id, loc.province_id, loc.district_id,
       loc.municipality_id, b.customPlace ?? null, img?.imageKey ?? null, img?.thumbKey ?? null, b.phone ?? null, b.contactPreference,
       b.contactPreference === 'message' ? false : b.showPhone]);
+  if (!row) { // the same form arrived twice at the same moment: the other request created the listing
+    await deleteImages([stored?.imageKey, stored?.thumbKey]);
+    if (await alreadySent(b.submissionId!, req, res)) return;
+    throw new HttpError(409, 'You already posted this item a moment ago', 'duplicate');
+  }
   findAndNotifyMatches(row.id).catch((e) => console.error('match error', e));
   res.status(201).json({ listing: listingView(await fetchListing(row.id, req), req.user) });
 }));
@@ -209,11 +248,18 @@ export async function updateListing(req: Request, id: string, rawBody: unknown, 
   const phone = b.phone !== undefined ? b.phone : existing.phone;
   const showPhone = pref === 'message' ? false : (b.showPhone ?? existing.show_phone);
   validateContact(pref, phone, showPhone);
-  const loc = b.locationId !== undefined ? await locationColumns(b.locationId) : null;
+  const loc = b.locationId !== undefined || b.districtId ? await locationColumns(b.locationId, b.districtId, b.customPlace) : null;
 
-  let img: { imageKey: string; thumbKey: string } | null = null;
+  let img: { imageKey: string; thumbKey: string | null } | null = null;
+  const hadSample = isSampleKey(existing.image_key);
+  let noSample = false;
   if (file) img = await processAndStoreImage(file.buffer);
-  const clearImage = !img && b.removeImage === true;
+  else if (b.useSample ?? (hadSample && !b.removeImage)) { // a sample always follows the name of the item
+    const sample = matchSample(b.title ?? existing.title, b.category ?? existing.category);
+    if (sample) img = { imageKey: sampleKey(sample.key), thumbKey: null };
+    else noSample = hadSample;
+  }
+  const clearImage = !img && (b.removeImage === true || noSample);
 
   // Ownership is re-checked inside the statement itself (defence against races).
   const rows = await query(

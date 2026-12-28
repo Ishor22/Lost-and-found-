@@ -6,17 +6,15 @@ import '../models.dart';
 import '../utils.dart';
 
 class LocationChoice {
-  LocationChoice({this.location, this.customPlace});
-  final LocationItem? location;
-  final String? customPlace;
+  LocationChoice(this.location);
+  final LocationItem location;
 }
 
 /// Pick a place by searching or by drilling down Province > District > Municipality/Place.
-/// No GPS: this is always a manual choice. When [allowCustom] is set the user may type a place name instead.
+/// No GPS: this is always a manual choice.
 class LocationPickerPage extends StatefulWidget {
-  const LocationPickerPage({super.key, required this.title, this.allowCustom = false});
+  const LocationPickerPage({super.key, required this.title});
   final String title;
-  final bool allowCustom;
   @override
   State<LocationPickerPage> createState() => _LocationPickerPageState();
 }
@@ -75,23 +73,7 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
   void _choose(LocationItem l) {
     final path = _trail.map((e) => e.name).toList();
     final label = _searching ? l.label : [l.name, ...path.reversed].join(', ');
-    Navigator.of(context).pop(LocationChoice(location: LocationItem(id: l.id, kind: l.kind, name: l.name, path: label, hasCoordinates: l.hasCoordinates)));
-  }
-
-  Future<void> _custom() async {
-    final c = TextEditingController(text: _searching ? _search.text.trim() : '');
-    final name = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Enter a place name'),
-        content: TextField(controller: c, autofocus: true, maxLength: 120, decoration: const InputDecoration(hintText: 'e.g. Near the blue tea shop, Dillibazar')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(80, 40)), onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Use this')),
-        ],
-      ),
-    );
-    if (name != null && name.isNotEmpty && mounted) Navigator.of(context).pop(LocationChoice(customPlace: name));
+    Navigator.of(context).pop(LocationChoice(LocationItem(id: l.id, kind: l.kind, name: l.name, path: label, hasCoordinates: l.hasCoordinates)));
   }
 
   @override
@@ -126,13 +108,6 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
               onTap: () => _choose(_trail.last),
             ),
           Expanded(child: _list()),
-          if (widget.allowCustom)
-            SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: OutlinedButton.icon(onPressed: _custom, icon: const Icon(Icons.edit_location_alt_outlined), label: const Text("Can't find it? Type a place name")),
-              ),
-            ),
         ]),
       ),
     );

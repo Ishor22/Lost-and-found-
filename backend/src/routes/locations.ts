@@ -9,7 +9,7 @@ const view = (r: any) => ({ id: r.id, kind: r.kind, name: r.name, parentId: r.pa
   hasCoordinates: r.lat != null && r.lng != null,
   path: r.path ?? undefined });
 
-// Children of a parent (or provinces when no parent). Cached: reference data changes rarely.
+// Children of a parent, provinces when no parent, or everything of one kind (all districts). Cached: reference data changes rarely.
 locationsRouter.get('/', wrap(async (req, res) => {
   const q = z.object({
     parentId: z.coerce.number().int().optional(),
@@ -33,7 +33,7 @@ locationsRouter.get('/', wrap(async (req, res) => {
     return res.json({ items: rows.map(view) });
   }
   const rows = await query(
-    `SELECT * FROM locations WHERE parent_id IS NOT DISTINCT FROM $1 AND ($2::text IS NULL OR kind = $2) ORDER BY name LIMIT $3`,
+    `SELECT * FROM locations WHERE (parent_id IS NOT DISTINCT FROM $1 OR ($1::int IS NULL AND $2::text IS NOT NULL)) AND ($2::text IS NULL OR kind = $2) ORDER BY name LIMIT $3`,
     [q.parentId ?? null, q.kind ?? null, q.limit]);
   res.json({ items: rows.map(view) });
 }));

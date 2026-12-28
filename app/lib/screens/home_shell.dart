@@ -59,7 +59,7 @@ class _HomeShellState extends State<HomeShell> {
 
   Future<void> _post() async {
     final type = _type;
-    if (await openPostForm(context, type) == true && mounted) _posted(type);
+    if (await openPostForm(context, type) && mounted) _posted(type);
   }
 
   Future<void> _openAccount() async {

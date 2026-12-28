@@ -19,6 +19,19 @@ class ListingCard extends StatelessWidget {
 
   static const photoSize = 96.0;
 
+  /// One line: a long specific location is shortened, the district after it stays readable.
+  Widget _where() {
+    Text line(String s) => Text(s, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, color: AppColors.text));
+    final text = listing.locationText ?? 'Location not specified', tail = ', ${listing.district}';
+    if (listing.district == null || !text.endsWith(tail)) return line(text);
+    return LayoutBuilder(
+      builder: (_, box) => Row(children: [
+        Flexible(child: line(text.substring(0, text.length - tail.length))),
+        ConstrainedBox(constraints: BoxConstraints(maxWidth: box.maxWidth * 0.6), child: line(tail)),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = listing;
@@ -36,7 +49,8 @@ class ListingCard extends StatelessWidget {
                 dimension: photoSize,
                 child: Stack(fit: StackFit.expand, children: [
                   _photo(l),
-                  if (l.isDemo) const Align(alignment: Alignment.bottomCenter, child: DemoLabel(width: photoSize)),
+                  if (l.isDemo) const Align(alignment: Alignment.bottomCenter, child: DemoLabel(width: photoSize))
+                  else if (l.sample != null) const Align(alignment: Alignment.bottomCenter, child: SampleLabel(width: photoSize)),
                 ]),
               ),
             ),
@@ -57,10 +71,7 @@ class ListingCard extends StatelessWidget {
                 Row(children: [
                   const Icon(Icons.location_on, size: 18, color: AppColors.green),
                   const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(l.shortLocation ?? 'Location not specified',
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, color: AppColors.text)),
-                  ),
+                  Expanded(child: _where()),
                 ]),
                 if (note != null) ...[
                   const SizedBox(height: 4),
@@ -81,9 +92,10 @@ class ListingCard extends StatelessWidget {
 
   Widget _photo(Listing l) {
     Widget empty(IconData icon) => ColoredBox(color: AppColors.placeholder, child: Icon(icon, color: const Color(0xFF9AA69E)));
-    if (l.thumbUrl == null) return empty(Icons.image_outlined);
+    final url = l.thumbUrl ?? l.sample?.url;
+    if (url == null) return empty(Icons.image_outlined);
     return CachedNetworkImage(
-      imageUrl: l.thumbUrl!,
+      imageUrl: url,
       fit: BoxFit.cover,
       memCacheWidth: 300,
       placeholder: (_, _) => const ColoredBox(color: AppColors.placeholder),
@@ -122,5 +134,21 @@ class DemoLabel extends StatelessWidget {
         child: const Text('DEMO',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12, height: 1.33, letterSpacing: 0.7, fontWeight: FontWeight.w800, color: AppColors.demoText)),
+      );
+}
+
+/// Marks a sample picture, so nobody takes it for a photo of the real item.
+class SampleLabel extends StatelessWidget {
+  const SampleLabel({super.key, this.width});
+  final double? width;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: width,
+        padding: width == null ? const EdgeInsets.symmetric(horizontal: 14, vertical: 5) : const EdgeInsets.symmetric(vertical: 2),
+        decoration: BoxDecoration(color: AppColors.greenDark, borderRadius: width == null ? BorderRadius.circular(99) : null),
+        child: Text('SAMPLE',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: width == null ? 15 : 12, height: 1.33, letterSpacing: 0.7, fontWeight: FontWeight.w800, color: Colors.white)),
       );
 }

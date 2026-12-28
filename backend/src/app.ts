@@ -8,6 +8,7 @@ import { conversationsRouter, listingMessagesRouter } from './routes/conversatio
 import { listingsRouter } from './routes/listings';
 import { locationsRouter } from './routes/locations';
 import { notificationsRouter } from './routes/notifications';
+import { samplesRouter } from './routes/samples';
 import { errorHandler } from './lib/http';
 import { localUploadDir } from './lib/storage';
 import { query } from './db';
@@ -32,6 +33,7 @@ export function createApp() {
   const api = express.Router();
   api.use('/auth', authRouter);
   api.use('/locations', locationsRouter);
+  api.use('/samples', samplesRouter);
   api.use('/listings/:id/conversations', listingMessagesRouter);
   api.use('/listings', listingsRouter);
   api.use('/conversations', conversationsRouter);

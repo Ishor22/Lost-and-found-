@@ -9,8 +9,8 @@ const store = {
   set user(u) { localStorage.setItem('fl_user', JSON.stringify(u)); },
   get from() { try { return JSON.parse(localStorage.getItem('fl_from')); } catch { return null; } },
   set from(l) { l ? localStorage.setItem('fl_from', JSON.stringify(l)) : localStorage.removeItem('fl_from'); },
-  /** The area chosen with "Select Area": { province, district?, municipality? }, each { id, name }. */
-  get area() { try { return JSON.parse(localStorage.getItem('fl_area')); } catch { return null; } },
+  /** The area chosen with "Select Area": { district: { id, name }, place: text or '' }. */
+  get area() { try { const a = JSON.parse(localStorage.getItem('fl_area')); return a?.district ? { district: a.district, place: a.place || '' } : null; } catch { return null; } },
   set area(a) { a ? localStorage.setItem('fl_area', JSON.stringify(a)) : localStorage.removeItem('fl_area'); },
 };
 
@@ -33,7 +33,10 @@ async function api(path, { method = 'GET', body, form, retry = true } = {}) {
   try { res = await fetch(API + path, { method, headers, body: form || (body ? JSON.stringify(body) : undefined) }); }
   catch { throw new Error('Cannot reach the server. Check your internet connection.'); }
   if (res.status === 401 && retry && store.refresh && (await refreshTokens())) return api(path, { method, body, form, retry: false });
-  const data = res.status === 204 ? {} : await res.json().catch(() => ({}));
+  const data = res.status === 204 ? {} : await res.json().catch(() => {
+    if (res.ok) throw new Error('Cannot reach the server. Check your internet connection.'); // cut off halfway, for example by a reload
+    return {};
+  });
   if (res.status === 401 && store.refresh) {
     store.clear(); updateChrome();
     if (inAdmin()) { sessionStorage.setItem('fl_after', location.hash); sessionStorage.setItem('fl_msg', 'Session expired. Please log in again.'); location.replace('#/login'); }
@@ -66,7 +69,7 @@ const loadAdminPages = () => (adminPages ||= checkRole().then((ok) => ok && new 
 
 async function logout() {
   await fetch(API + '/auth/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: store.refresh }) }).catch(() => {});
-  store.clear(); unread = 0;
+  store.clear(); unread = 0; for (const t in drafts) delete drafts[t];
   if (adminPages) { history.replaceState(null, '', '#/found'); location.reload(); } // also forgets the lists an administrator has opened
   else location.replace('#/found');
 }
@@ -100,13 +103,11 @@ function drawChrome(type) {
     link('lost', 'Lost Item', (on, l) => [icon('search'), l, on ? icon('check', 'tick') : null]),
     isAdmin() ? el('a', { href: '#/admin/overview', onclick: () => switchView('admin') }, icon('shield'), 'Admin view') : null]);
 }
-/** The green + button: opens the form that belongs to the open list. Signed-out visitors log in first and then get the same form. */
+/** The green + button: opens the form that belongs to the open list, also for signed-out visitors. */
 function drawFab(type) {
   const fab = $('#fab'); fab.hidden = !type;
   if (!type) return;
-  const form = '#/post/' + type;
-  fab.href = form; fab.setAttribute('aria-label', postTitle(type)); fab.title = postTitle(type); fab.replaceChildren(icon('add'));
-  fab.onclick = (e) => { if (!loggedIn()) { e.preventDefault(); needLogin(POST_LOGIN, form); } };
+  fab.href = '#/post/' + type; fab.setAttribute('aria-label', postTitle(type)); fab.title = postTitle(type); fab.replaceChildren(icon('add'));
 }
 function updateChrome() { const a = $('#acct'); if (a) { a.setAttribute('aria-label', loggedIn() ? 'My account' : 'Log in'); a.replaceChildren(icon('account'), badge()); } }
 let pollTimer;
@@ -155,7 +156,7 @@ async function render() {
 window.addEventListener('hashchange', () => { visited++; render(); });
 const go = (h) => { location.hash = h; };
 const postTitle = (type) => (type === 'lost' ? 'Post Lost Item' : 'Post Found Item');
-const POST_LOGIN = 'Log in or create an account to post an item.';
+const POST_LOGIN = 'Log in or create an account to post this item. Everything you filled in is kept.';
 /** Opening the login by hand must not continue something the visitor gave up earlier. */
 function forgetAfter() { sessionStorage.removeItem('fl_after'); sessionStorage.removeItem('fl_msg'); }
 function needLogin(msg, after = location.hash) { sessionStorage.setItem('fl_after', after); sessionStorage.setItem('fl_msg', msg || ''); go('#/login'); }
@@ -176,11 +177,11 @@ route(/^\/(found|lost)$/, '', async (v, type) => {
   const sort = el('button', { class: 'sort', onclick: () => sortSheet(state.category, (c) => { state.category = c; load(true); }) }, from ? 'Nearby first' : 'Newest first', icon('drop'));
   v.replaceChildren(
     el('div', { class: 'band' }, el('div', { class: 'top' }, el('h2', {}, title), el('button', { class: 'area', onclick: areaSheet }, icon('pin'), 'Select Area')), el('p', {}, sub), el('div', { class: 'search' }, icon('search'), search)),
-    area ? el('div', { class: 'chosen' }, icon('pin'), el('span', {}, areaText(area)), el('button', { onclick: () => setArea(null), 'aria-label': 'Clear area' }, icon('close'), 'Clear')) : null,
+    area ? el('div', { class: 'chosen' }, icon('pin'), el('span', {}, areaText(area)), el('button', { onclick: () => setArea(null) }, icon('close'), 'Clear Filter')) : null,
     el('div', { class: 'sec' }, el('h3', {}, recent), sort),
     el('div', { class: 'home-list' }, list, more));
   const ask = (page, pageSize) => api('/listings' + qs({ type, q: state.q, category: state.category, ...areaQuery(area), from: from?.id, page, pageSize }));
-  const empty = () => el('div', { class: 'center' }, icon('image'), area ? [`No ${type} items in ${areaName(area)} yet.`, el('button', { class: 'btn gap', onclick: () => setArea(null) }, 'Show all areas')] : 'No items found yet.');
+  const empty = () => el('div', { class: 'center' }, icon('image'), area ? [`No ${type} items in ${areaText(area)} yet.`, el('button', { class: 'btn gap', onclick: () => setArea(null) }, 'Show all items')] : 'No items found yet.');
   /** Shows what changed elsewhere (for example in the app) without losing the place in the list. */
   async function freshen() {
     const pages = state.page - 1; if (document.hidden || pages < 1 || pages > 2) return;
@@ -212,43 +213,39 @@ route(/^\/(found|lost)$/, '', async (v, type) => {
   let t; search.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { state.q = search.value.trim(); load(true); }, 400); });
   await load(true);
 });
-// ---- Select Area: province > district > municipality, always chosen by hand (no GPS) ----------------
-const LEVELS = ['province', 'district', 'municipality'];
-const areaName = (a) => (a.municipality || a.district || a.province).name;
-const areaText = (a) => LEVELS.map((k) => a[k]?.name).filter(Boolean).reverse().join(', ');
-const areaQuery = (a) => (!a ? {} : a.municipality ? { municipalityId: a.municipality.id } : a.district ? { districtId: a.district.id } : { provinceId: a.province.id });
-const inArea = (a, loc) => LEVELS.every((k) => !a[k] || a[k].name === loc[k]);
+// ---- Select Area: a district and, when wanted, words of the specific location. Always chosen by hand (no GPS) ----------------
+const areaText = (a) => [a.place, a.district.name].filter(Boolean).join(', ');
+const areaQuery = (a) => (a ? { districtId: a.district.id, place: a.place } : {});
 function setArea(a) { store.area = a; render(); }
+/** Dropdown with all districts of Nepal. `current`: { id }. */
+function districtSelect(current, onError) {
+  const box = el('select', { required: true, disabled: true }, el('option', { value: '' }, 'Loading…'));
+  box.load = async () => {
+    onError(null);
+    try {
+      const j = await api('/locations?kind=district&limit=100');
+      box.replaceChildren(el('option', { value: '' }, 'Choose a district'), j.items.map((l) => el('option', { value: l.id, selected: current?.id === l.id }, l.name)));
+      box.disabled = false; box.dispatchEvent(new Event('change'));
+    } catch (e) { onError([e.message + ' ', el('button', { type: 'button', class: 'chip', onclick: box.load }, 'Try again')]); }
+  };
+  box.load();
+  return box;
+}
 function areaSheet() {
-  const chosen = { ...store.area }; const err = el('p', { class: 'error' });
-  const ok = el('button', { class: 'btn primary block', onclick: () => { d.remove(); setArea(chosen); } }, 'Show items');
-  const boxes = LEVELS.map((k, i) => el('select', { disabled: true, onchange: (e) => {
-    const s = e.target; LEVELS.slice(i).forEach((x) => delete chosen[x]);
-    if (s.value) chosen[k] = { id: Number(s.value), name: s.selectedOptions[0].textContent };
-    sync(i + 1);
-  } }));
-  const run = [0, 0, 0];
-  async function fill(i) { // the choices of one level depend on the level above it
-    const k = LEVELS[i], parent = i ? chosen[LEVELS[i - 1]] : null, mine = ++run[i], box = boxes[i];
-    const first = (text) => el('option', { value: '' }, text);
-    box.disabled = true;
-    if (i && !parent) return box.replaceChildren(first(`Choose a ${LEVELS[i - 1]} first`));
-    box.replaceChildren(first('Loading…'));
-    const j = await api('/locations' + qs({ parentId: parent?.id, kind: k, limit: 100 }));
-    if (mine !== run[i]) return;
-    box.replaceChildren(first(i ? `All of ${parent.name}` : 'Choose a province'), j.items.map((l) => el('option', { value: l.id, selected: chosen[k]?.id === l.id }, l.name)));
-    box.disabled = false;
-  }
-  function sync(from) {
-    err.textContent = ''; ok.disabled = !chosen.province;
-    Promise.all(LEVELS.map((_, i) => (i >= from ? fill(i) : null))).catch((e) => { err.replaceChildren(e.message + ' ', el('button', { class: 'chip', onclick: () => sync(from) }, 'Try again')); });
-  }
-  const d = el('dialog', { class: 'sheet areas', 'aria-label': 'Select Area', onclick: (e) => { if (e.target === d) d.remove(); } },
-    tieLabels(el('div', { class: 'page' }, el('h2', {}, 'Select Area'),
-      LEVELS.flatMap((k, i) => [el('label', {}, k[0].toUpperCase() + k.slice(1)), boxes[i]]), err, ok,
-      el('button', { class: 'btn block', onclick: () => { d.remove(); setArea(null); } }, 'Show all areas'))));
+  const err = el('p', { class: 'error' }), now = store.area;
+  const place = el('input', { maxlength: 120, placeholder: 'e.g. New Baneshwor', value: now?.place || '' });
+  const ok = el('button', { class: 'btn primary block', type: 'submit', disabled: true }, 'Show items');
+  const district = districtSelect(now?.district, (e) => err.replaceChildren(e));
+  district.addEventListener('change', () => { ok.disabled = !district.value; });
+  const form = el('form', { class: 'page', onsubmit: (e) => {
+    e.preventDefault(); if (!district.value) return;
+    d.remove(); setArea({ district: { id: Number(district.value), name: district.selectedOptions[0].textContent }, place: place.value.replace(/\s+/g, ' ').trim() });
+  } }, el('h2', {}, 'Select Area'), el('label', {}, 'District *'), district,
+  el('label', {}, 'Specific Location (optional)'), place, el('p', { class: 'hint' }, 'An area, street, landmark or nearby place'), err, ok,
+  el('button', { class: 'btn block', type: 'button', onclick: () => { d.remove(); setArea(null); } }, 'Clear Filter'));
+  const d = el('dialog', { class: 'sheet areas', 'aria-label': 'Select Area', onclick: (e) => { if (e.target === d) d.remove(); } }, tieLabels(form));
   d.addEventListener('close', () => d.remove());
-  document.body.append(d); d.showModal(); sync(0);
+  document.body.append(d); d.showModal();
 }
 function sortSheet(category, onCategory) {
   const from = store.from;
@@ -266,7 +263,7 @@ function sortSheet(category, onCategory) {
 
 // ---- location picker (no GPS) -------------------------------------------------------
 const KIND = { province: '', district: 'District', municipality: '', place: 'Place' };
-function pickLocation(v, done, { allowCustom = false } = {}) {
+function pickLocation(v, done) {
   const trail = []; let run = 0; const box = el('div'); const s = el('input', { type: 'search', placeholder: 'Search a place, municipality or district', 'aria-label': 'Search a place' });
   const choose = (l, path) => done({ location: { id: l.id, kind: l.kind, name: l.name, label: path || l.path || l.name } });
   const opt = (cls, fn, ...kids) => el('button', { type: 'button', class: 'opt ' + cls, onclick: fn }, ...kids);
@@ -286,7 +283,6 @@ function pickLocation(v, done, { allowCustom = false } = {}) {
   }, 300); });
   v.className = 'page';
   v.replaceChildren(s, box,
-    allowCustom ? el('button', { type: 'button', class: 'btn block', onclick: () => { const n = prompt('Type a place name (e.g. near the blue tea shop, Dillibazar)', s.value.trim()); if (n && n.trim()) done({ customPlace: n.trim().slice(0, 120) }); } }, "Can't find it? Type a place name") : null,
     el('button', { type: 'button', class: 'btn block', onclick: () => done(null) }, 'Cancel'));
   showChildren();
 }
@@ -308,15 +304,16 @@ route(/^\/item\/([0-9a-f-]{36})$/, 'Item Details', async (v, id) => {
   const info = el('div', { class: 'info' },
     el('h2', {}, l.title, l.isDemo ? el('span', { class: 'demo' }, 'DEMO') : null),
     l.isDemo ? el('p', { class: 'notice' }, `This is a demo listing, shown as an example. It is not a real ${kind.toLowerCase()} item and nobody can be contacted about it. `, el('a', { href: '/photo-credits.txt' }, 'Photo credits')) : null,
-    el('div', { class: 'fact' }, icon('pin'), el('span', {}, placeText(l.location, true) + (d ? ' • ' + (d[0] === '<' ? d : '~' + d) : ''))),
+    sampleNote(l),
+    el('div', { class: 'fact' }, icon('pin'), el('span', {}, placeText(l.location) + (d ? ' • ' + (d[0] === '<' ? d : '~' + d) : ''))),
     l.eventDate ? el('div', { class: 'fact' }, icon('calendar'), `${kind}: ${longDate(l.eventDate)}`) : null,
     el('div', { class: 'fact' }, icon('clock'), `Posted: ${longDate(localDay(l.createdAt))}`),
     el('p', { class: 'desc' }, l.description || 'No description provided.'),
     l.removedReason ? el('p', { class: 'error' }, 'Removed by moderator: ' + l.removedReason) : null,
     actions,
     l.isDemo ? null : el('div', { class: 'by' }, `${kind} item posted by ${l.posterName} · ${ago(l.createdAt)}`, !l.isOwner ? el('button', { onclick: () => report(l) }, 'Report') : null));
-  v.className = 'detail' + (l.imageUrl ? ' has-photo' : '');
-  v.replaceChildren(l.imageUrl ? el('button', { class: 'photo', onclick: () => zoomPhoto(l), 'aria-label': 'Open photo full screen' }, el('img', { src: l.imageUrl, alt: l.title })) : null, info);
+  v.className = 'detail' + (hasPicture(l) ? ' has-photo' : '');
+  v.replaceChildren(bigPhoto(l), info);
   if (l.isOwner && l.status === 'active') {
     const m = await api(`/listings/${l.id}/matches`).catch(() => ({ items: [] }));
     if (m.items.length) info.append(el('h3', {}, 'Possible matches'), el('p', { class: 'muted' }, 'These are only suggestions. Always check before sharing details or returning an item.'), el('div', { class: 'list' }, m.items.map((x) => card(x))));
@@ -355,24 +352,32 @@ async function downscale(file) { // keeps uploads well under the 4 MB limit
     return blob ? new File([blob], 'photo.jpg', { type: 'image/jpeg' }) : file;
   } catch { return file; }
 }
-async function postForm(v, type, existing) {
-  if (!loggedIn()) return needLogin(POST_LOGIN);
+/** Forms that were filled in before the login. They stay in memory only (never stored) until the item is posted. */
+const drafts = {}; // type -> { show, send, sendNow }
+const newId = () => (crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)));
+function postForm(v, type, existing) {
+  const draft = !existing && drafts[type];
+  if (draft) { // back from the login: post at once; back without logging in: the form as it was
+    draft.show(v);
+    const send = draft.sendNow && loggedIn(); draft.sendNow = false;
+    return send ? void draft.send() : undefined;
+  }
   const formTitle = existing ? 'Edit listing' : postTitle(type);
-  const e = existing; const lost = type === 'lost';
-  let picked = null; // { location | customPlace } when the user changed it
+  const e = existing; const lost = type === 'lost'; const id = newId();
+  const oldPlace = e ? e.location.customPlace || e.location.place || shortLevel(e.location.municipality) || '' : '';
+  const err = el('p', { class: 'error', role: 'alert' });
   const f = {
     title: el('input', { required: true, maxlength: 120, placeholder: 'e.g. Black leather wallet', value: e?.title || '' }),
     category: el('select', {}, CATS.map(([k, l]) => el('option', { value: k, selected: (e?.category || 'other') === k }, l))),
     desc: el('textarea', { maxlength: 2000, placeholder: 'Colour, brand, marks, what was inside…' }),
-    date: el('input', { type: 'date', max: new Date().toISOString().slice(0, 10), value: e?.eventDate || '' }),
-    phone: el('input', { type: 'tel', placeholder: '98XXXXXXXX', value: e?.contact.phone || store.user.phone || '' }),
-    photo: el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp' }),
+    district: districtSelect(e?.location.districtId ? { id: e.location.districtId } : null, (m) => err.replaceChildren(m)),
+    place: el('input', { required: true, maxlength: 120, placeholder: 'e.g. New Baneshwor, near the bus stop', value: oldPlace }),
+    date: el('input', { type: 'date', max: localDay(Date.now()), value: e?.eventDate || '' }),
+    phone: el('input', { type: 'tel', placeholder: '98XXXXXXXX', value: e?.contact.phone || store.user?.phone || '' }),
+    photo: el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', 'aria-label': 'Photo' }),
   };
   f.desc.value = e?.description || '';
-  const err = el('p', { class: 'error' }); const prev = el('div');
-  if (e?.thumbUrl) prev.append(el('img', { class: 'preview', src: e.thumbUrl, alt: '' }));
-  f.photo.addEventListener('change', () => { prev.replaceChildren(); if (f.photo.files[0]) prev.append(el('img', { class: 'preview', src: URL.createObjectURL(f.photo.files[0]), alt: '' })); });
-  const locText = el('span', {}, e?.location.label || 'Not set (optional)');
+  const photo = photoField(f, e);
   const showPhone = el('input', { type: 'checkbox', checked: e?.contact.showPhone ?? true });
   const phoneBox = el('div'); const radios = ['message', 'phone', 'both'].map((p) => el('input', { type: 'radio', name: 'pref', value: p, checked: (e?.contact.preference || 'message') === p }));
   const pref = () => radios.find((r) => r.checked).value;
@@ -380,42 +385,93 @@ async function postForm(v, type, existing) {
   const showPhoneRow = el('label', { class: 'check' }, showPhone, 'Show my number publicly (if off, people can only message you)');
   phoneBox.append(el('label', {}, 'Phone number *'), f.phone, showPhoneRow);
   radios.forEach((r) => r.addEventListener('change', syncPhone));
-  const submit = el('button', { class: 'btn primary block', type: 'submit' }, e ? 'Save changes' : 'Post');
+  const submit = el('button', { class: 'btn primary block', type: 'submit' }, e ? 'Save changes' : 'Post Item');
   const form = el('form', { novalidate: true },
     el('label', {}, 'Item name *'), f.title,
-    el('label', {}, 'Photo (optional)'), f.photo, prev,
+    el('div', { class: 'label' }, 'Photo'), photo.box,
     el('label', {}, 'Category'), f.category, el('label', {}, 'Description (optional)'), f.desc,
-    el('label', {}, lost ? 'Where did you lose it? (optional)' : 'Where did you find it? (optional)'),
-    el('div', { class: 'pickrow' }, el('button', { type: 'button', class: 'btn', onclick: () => { pageBar(lost ? 'Where did you lose it?' : 'Where did you find it?', [], renderForm); pickLocation(v, (c) => { if (c) picked = c; locText.textContent = c?.location?.label || c?.customPlace || locText.textContent; renderForm(); }, { allowCustom: true }); } }, icon('pin'), 'Choose place'), locText),
+    el('label', {}, 'District *'), f.district,
+    el('label', {}, 'Specific Location *'), f.place, el('p', { class: 'hint' }, 'The exact area, street, landmark or nearby place'),
     el('label', {}, lost ? 'Date lost (optional)' : 'Date found (optional)'), f.date,
     el('label', {}, 'How should people contact you?'),
     el('div', { class: 'seg' }, ['message', 'phone', 'both'].map((p, i) => el('label', {}, radios[i], el('span', {}, p[0].toUpperCase() + p.slice(1))))),
     phoneBox, err, submit);
   syncPhone(); tieLabels(form);
-  function renderForm() { pageBar(formTitle); v.className = 'page'; v.replaceChildren(form); }
-  form.addEventListener('submit', async (ev) => {
-    ev.preventDefault(); err.textContent = '';
-    if (f.title.value.trim().length < 2) return (err.textContent = 'Please enter the item name.');
-    const p = pref();
-    if (p !== 'message' && !/^\+?[0-9][0-9\s-]{6,16}$/.test(f.phone.value.trim())) return (err.textContent = 'Enter a valid phone number.');
-    const fd = new FormData();
-    if (!e) fd.set('type', type);
-    fd.set('title', f.title.value.trim()); fd.set('category', f.category.value); fd.set('description', f.desc.value.trim());
-    fd.set('eventDate', f.date.value); fd.set('contactPreference', p);
-    fd.set('phone', p === 'message' ? '' : f.phone.value.trim()); fd.set('showPhone', String(p === 'phone' || (p === 'both' && showPhone.checked)));
-    if (!e || picked) { fd.set('locationId', picked?.location?.id ?? ''); fd.set('customPlace', picked?.customPlace ?? ''); }
-    if (f.photo.files[0]) fd.set('image', await downscale(f.photo.files[0]));
-    submit.disabled = true;
+  const show = (at) => { pageBar(formTitle); at.className = 'page'; at.replaceChildren(form); };
+  const wrong = (text, field) => { err.textContent = text; field.focus(); };
+  async function send() {
+    if (submit.disabled) return; // one tap, one listing
+    err.textContent = '';
+    const p = pref(), place = f.place.value.replace(/\s+/g, ' ').trim();
+    const moved = !e || Number(f.district.value) !== e.location.districtId || place !== oldPlace;
+    if (f.title.value.trim().length < 2) return wrong('Please enter the item name.', f.title);
+    if (moved && !f.district.value) return wrong('Please choose the district.', f.district);
+    if (moved && !place) return wrong('Please enter the specific location.', f.place);
+    if (p !== 'message' && !/^\+?[0-9][0-9\s-]{6,16}$/.test(f.phone.value.trim())) return wrong('Enter a valid phone number.', f.phone);
+    // Only now a login is needed. The form, with its photo, waits in memory and is sent right after it.
+    const logInFirst = () => { if (!e) drafts[type] = { show, send, sendNow: true }; needLogin(e ? 'Session expired. Please log in again.' : POST_LOGIN); };
+    if (!loggedIn()) return logInFirst();
+    submit.disabled = true; submit.textContent = e ? 'Saving…' : 'Posting…';
     try {
+      const fd = new FormData();
+      if (!e) { fd.set('type', type); fd.set('submissionId', id); }
+      fd.set('title', f.title.value.trim()); fd.set('category', f.category.value); fd.set('description', f.desc.value.trim());
+      fd.set('eventDate', f.date.value); fd.set('contactPreference', p);
+      fd.set('phone', p === 'message' ? '' : f.phone.value.trim()); fd.set('showPhone', String(p === 'phone' || (p === 'both' && showPhone.checked)));
+      if (moved) { fd.set('districtId', f.district.value); fd.set('customPlace', place); }
+      await photo.addTo(fd);
       const j = await api(e ? '/listings/' + e.id : '/listings', { method: e ? 'PATCH' : 'POST', form: fd });
-      if (!e && store.area && !inArea(store.area, j.listing.location)) store.area = null; // otherwise the new item would be missing from the list
+      delete drafts[type];
+      const a = store.area; // otherwise the new item could be missing from the list
+      if (!e && a) store.area = a.district.id === j.listing.location.districtId ? { district: a.district } : null;
       toast(e ? 'Saved.' : 'Your listing is live.'); location.replace(e ? '#/item/' + j.listing.id : '#/' + type);
-    } catch (er) { err.textContent = er.message; submit.disabled = false; }
-  });
-  renderForm();
+    } catch (er) {
+      if (er.status === 401 && !loggedIn()) logInFirst(); else err.textContent = er.message;
+    } finally { submit.disabled = false; submit.textContent = e ? 'Save changes' : 'Post Item'; }
+  }
+  form.addEventListener('submit', (ev) => { ev.preventDefault(); send(); });
+  show(v);
+}
+/** Photo of the item, or the one sample picture that belongs to its name. The server decides which picture that is. */
+function photoField(f, e) {
+  let old = e?.imageUrl ? e : null, wanted = !e || !!e.sample, sample = e?.sample || null, url = null, run = 0, t;
+  const pic = el('div', { class: 'pic' }), text = el('p', { class: 'hint' });
+  const pick = el('button', { type: 'button', class: 'btn small', onclick: () => f.photo.click() });
+  const other = el('button', { type: 'button', class: 'btn small plain', onclick: () => {
+    if (f.photo.files[0] || old) { f.photo.value = ''; old = null; wanted = true; } else wanted = !wanted;
+    draw();
+  } });
+  f.photo.hidden = true;
+  function draw() {
+    const file = f.photo.files[0], shown = !file && !old && wanted ? sample : null;
+    if (url) URL.revokeObjectURL(url); url = file ? URL.createObjectURL(file) : null;
+    const src = url || old?.thumbUrl || shown?.url;
+    pic.replaceChildren(src ? el('img', { src, alt: shown ? 'Sample picture: ' + shown.name : 'Your photo' }) : icon('image'), shown ? sampleBadge() : null);
+    pick.textContent = file || old ? 'Change photo' : 'Add a photo';
+    other.hidden = !(file || old || sample);
+    other.textContent = file || old ? 'Remove photo' : shown ? 'No picture' : 'Use sample picture';
+    text.textContent = file || old ? 'A photo of the real item.' : shown ? 'Sample picture, not the real item. Add a photo if you have one.' : 'No photo? For common items a sample picture is shown.';
+  }
+  async function find() {
+    const mine = ++run, title = f.title.value.trim();
+    let found = null;
+    if (title) try { found = (await api('/samples/match' + qs({ title, category: f.category.value }))).sample; } catch { /* the server chooses again when the item is posted */ }
+    if (mine === run) { sample = found; draw(); }
+  }
+  f.title.addEventListener('input', () => { clearTimeout(t); t = setTimeout(find, 300); });
+  f.category.addEventListener('change', find);
+  f.photo.addEventListener('change', draw);
+  draw(); if (e) find();
+  return {
+    box: el('div', { class: 'photo-field' }, pic, el('div', {}, el('div', { class: 'pickrow' }, pick, other), text), f.photo),
+    async addTo(fd) {
+      if (f.photo.files[0]) fd.set('image', await downscale(f.photo.files[0]));
+      else if (!old) { fd.set('useSample', String(wanted)); if (e && !wanted) fd.set('removeImage', 'true'); else if (e?.imageUrl) fd.set('removeImage', 'true'); }
+    },
+  };
 }
 route(/^\/post\/(lost|found)$/, 'Report an item', (v, t) => postForm(v, t));
-route(/^\/edit\/([0-9a-f-]{36})$/, 'Edit listing', async (v, id) => { if (!loggedIn()) return needLogin(); const { listing } = await api('/listings/' + id); await postForm(v, listing.type, listing); });
+route(/^\/edit\/([0-9a-f-]{36})$/, 'Edit listing', async (v, id) => { if (!loggedIn()) return needLogin(); const { listing } = await api('/listings/' + id); postForm(v, listing.type, listing); });
 
 // ---- auth ------------------------------------------------------------------------------
 route(/^\/login$/, 'Log in', async (v) => {

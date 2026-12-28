@@ -188,10 +188,10 @@ class _ListingListPageState extends State<ListingListPage> with WidgetsBindingOb
           const Icon(Icons.inbox_outlined, size: 48, color: AppColors.green),
           Padding(
             padding: const EdgeInsets.all(16),
-            child: Text(area == null ? 'No items found yet.' : 'No ${widget.type} items in ${area.name} yet.', textAlign: TextAlign.center),
+            child: Text(area == null ? 'No items found yet.' : 'No ${widget.type} items in ${area.label} yet.', textAlign: TextAlign.center),
           ),
           if (area != null)
-            OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size(160, 48)), onPressed: () => _browse.setArea(null), child: const Text('Show all areas')),
+            OutlinedButton(style: OutlinedButton.styleFrom(minimumSize: const Size(160, 48)), onPressed: () => _browse.setArea(null), child: const Text('Show all items')),
         ]),
       );
     }
@@ -268,6 +268,6 @@ class _ListingListPageState extends State<ListingListPage> with WidgetsBindingOb
     final res = await Navigator.of(context).push<LocationChoice>(
       MaterialPageRoute(builder: (_) => const LocationPickerPage(title: 'Browse near…')),
     );
-    if (res?.location != null) await _browse.set(res!.location);
+    if (res != null) await _browse.set(res.location);
   }
 }

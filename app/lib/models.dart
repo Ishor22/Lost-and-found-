@@ -1,3 +1,5 @@
+import 'config.dart';
+
 class AppUser {
   AppUser({required this.id, required this.email, required this.displayName, this.phone, required this.role});
   final String id, email, displayName, role;
@@ -19,27 +21,25 @@ class LocationItem {
   Map<String, dynamic> toJson() => {'id': id, 'kind': kind, 'name': name, 'path': path, 'hasCoordinates': hasCoordinates};
 }
 
-/// The area chosen with "Select Area". Only [province] is required.
+/// The area chosen with "Select Area": a district and, when wanted, words of the specific location.
 class Area {
-  Area(this.province, [this.district, this.municipality]);
-  final LocationItem province;
-  final LocationItem? district, municipality;
-  String get name => (municipality ?? district ?? province).name;
-  String get label => [municipality?.name, district?.name, province.name].nonNulls.join(', ');
+  Area(this.district, [this.place = '']);
+  final LocationItem district;
+  final String place;
+  String get label => [if (place.isNotEmpty) place, district.name].join(', ');
+  Map<String, dynamic> get query => {'districtId': district.id, 'place': place};
 
-  /// Only the most exact level is needed to filter on the server.
-  Map<String, dynamic> get query => municipality != null
-      ? {'municipalityId': municipality!.id}
-      : district != null ? {'districtId': district!.id} : {'provinceId': province.id};
+  /// Throws when the saved area comes from an older version and has no district.
+  factory Area.fromJson(Map<String, dynamic> j) => Area(LocationItem.fromJson(j['district']), j['place'] ?? '');
+  Map<String, dynamic> toJson() => {'district': district.toJson(), 'place': place};
+}
 
-  bool contains(Listing l) =>
-      province.name == l.province && (district == null || district!.name == l.district) && (municipality == null || municipality!.name == l.municipality);
-
-  factory Area.fromJson(Map<String, dynamic> j) {
-    LocationItem? at(String k) => j[k] == null ? null : LocationItem.fromJson(j[k]);
-    return Area(at('province')!, at('district'), at('municipality'));
-  }
-  Map<String, dynamic> toJson() => {'province': province.toJson(), 'district': district?.toJson(), 'municipality': municipality?.toJson()};
+/// The one built-in picture for a kind of item. It is never a photo of the real item and is always marked as SAMPLE.
+class SamplePicture {
+  SamplePicture({required this.key, required this.name, required this.url});
+  final String key, name, url;
+  static SamplePicture? from(Map<String, dynamic>? j) =>
+      j == null ? null : SamplePicture(key: j['key'], name: j['name'], url: Uri.parse(apiBaseUrl).resolve(j['url']).toString());
 }
 
 class Category {
@@ -68,7 +68,7 @@ class Listing {
     this.eventDate, this.imageUrl, this.thumbUrl, this.distanceKm, this.locationId, this.province, this.district,
     this.municipality, this.place, this.customPlace, this.locationLabel, required this.contactPreference,
     required this.canCall, required this.canMessage, this.phone, this.showPhone, this.removedReason, this.matchScore,
-    this.isDemo = false, this.isHidden = false, this.ownerEmail,
+    this.isDemo = false, this.isHidden = false, this.ownerEmail, this.districtId, this.sample,
   });
   final String id, type, title, category, description, status, posterName, contactPreference;
   final DateTime createdAt;
@@ -83,7 +83,10 @@ class Listing {
   /// Only in the admin lists.
   final String? ownerEmail;
   final String? eventDate, imageUrl, thumbUrl, province, district, municipality, place, customPlace, locationLabel, phone, removedReason;
-  final int? locationId;
+  final int? locationId, districtId;
+
+  /// Set when the poster had no photo. Then [imageUrl] and [thumbUrl] are null.
+  final SamplePicture? sample;
   final double? distanceKm, matchScore;
   final bool? showPhone;
 
@@ -96,11 +99,11 @@ class Listing {
     return d < 1 ? '< 1 km' : '${d.round()} km';
   }
 
-  /// "New Baneshwor, Kathmandu" / "Pokhara, Kaski" / "Lalitpur", for cards.
-  String? get shortLocation => _join([place ?? customPlace ?? _shortMunicipality, district]) ?? province ?? locationLabel;
+  /// The poster's own description of the spot. Older listings have a place or a municipality instead.
+  String? get specificLocation => customPlace ?? place ?? _shortMunicipality;
 
-  /// Like [shortLocation] but also keeps the poster's own description of the spot.
-  String? get detailLocation => _join([customPlace, place ?? _shortMunicipality, district]) ?? province ?? locationLabel;
+  /// "New Baneshwor, Kathmandu" / "Pokhara, Kaski" / "Lalitpur"
+  String? get locationText => _join([specificLocation, district]) ?? province ?? locationLabel;
 
   String? get _shortMunicipality =>
       municipality?.replaceFirst(RegExp(r' (Sub-Metropolitan City|Metropolitan City|Rural Municipality|Municipality)$'), '');
@@ -124,7 +127,7 @@ class Listing {
       district: loc['district'], municipality: loc['municipality'], place: loc['place'], customPlace: loc['customPlace'],
       locationLabel: loc['label'], contactPreference: c['preference'] ?? 'message', canCall: c['canCall'] == true,
       canMessage: c['canMessage'] != false, phone: c['phone'], showPhone: c['showPhone'], removedReason: j['removedReason'],
-      isHidden: j['removedAt'] != null, ownerEmail: j['ownerEmail'], matchScore: (j['matchScore'] as num?)?.toDouble(),
+      isHidden: j['removedAt'] != null, districtId: loc['districtId'], sample: SamplePicture.from(j['sample']), ownerEmail: j['ownerEmail'], matchScore: (j['matchScore'] as num?)?.toDouble(),
     );
   }
 }

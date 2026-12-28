@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { query } from '../src/db';
-import { api, loc, newAdmin, newUser, pool, png, post, resetDb } from './helpers';
+import fs from 'fs';
+import path from 'path';
+import { matchSample } from '../src/lib/samples';
+import { samples } from '../src/samples';
+import { api, districtNo, loc, newAdmin, newUser, pool, png, post, resetDb } from './helpers';
 
 beforeAll(resetDb);
 afterAll(() => pool.end());
@@ -123,6 +127,38 @@ describe('location sorting and distance (no GPS)', () => {
     expect(await found('')).toHaveLength(3);
   });
 
+  it('saves district and specific location, and links a place it knows without inventing one', async () => {
+    const u = await newUser(); const districtId = String(await districtNo('Kathmandu'));
+    const known = (await post(u, { title: 'Twofield one', districtId, customPlace: 'New  baneshwor, near the bus stop' })).body.listing;
+    expect(known.location).toMatchObject({ district: 'Kathmandu', place: 'New Baneshwor', customPlace: 'New  baneshwor, near the bus stop', districtId: Number(districtId) });
+    const free = (await post(u, { title: 'Twofield two', districtId, customPlace: 'Near the blue tea shop' })).body.listing;
+    expect(free.location).toMatchObject({ district: 'Kathmandu', place: null, municipality: null, label: 'Near the blue tea shop, Kathmandu' });
+    const elsewhere = (await post(u, { title: 'Twofield three', districtId: String(await districtNo('Kaski')), customPlace: 'Thamel' })).body.listing;
+    expect(elsewhere.location).toMatchObject({ district: 'Kaski', place: null }); // Thamel is not in Kaski
+    expect((await post(u, { title: 'Twofield four', districtId })).status).toBe(400);
+    expect((await post(u, { title: 'Twofield five', districtId: String(await loc('Thamel')), customPlace: 'x' })).status).toBe(400);
+    const old = (await post(u, { title: 'Twofield old', locationId: String(await loc('Thamel')) })).body.listing; // as posted by earlier versions
+    const found = async (qs: string) => (await api().get(`/api/v1/listings?q=twofield&districtId=${districtId}&${qs}`)).body.items.map((i: any) => i.title.slice(9)).sort();
+    expect(await found('')).toEqual(['old', 'one', 'two']);
+    expect(await found('place=NEW%20%20Baneshwor')).toEqual(['one']); expect(await found('place=newbaneshwor')).toEqual(['one']);
+    expect(await found('place=bus%20stop,%20baneshwor')).toEqual(['one']); expect(await found('place=thamel')).toEqual(['old']);
+    expect(await found('place=tea%25shop')).toEqual([]); expect(await found('place=%20')).toHaveLength(3);
+    const moved = await api().patch('/api/v1/listings/' + old.id).set(u.auth).field('districtId', await districtNo('Lalitpur')).field('customPlace', 'Jawalakhel');
+    expect(moved.body.listing.location).toMatchObject({ district: 'Lalitpur', customPlace: 'Jawalakhel' });
+    const kept = await api().patch('/api/v1/listings/' + old.id).set(u.auth).field('title', 'Twofield renamed');
+    expect(kept.body.listing.location).toMatchObject({ district: 'Lalitpur', customPlace: 'Jawalakhel' });
+    expect((await api().get('/api/v1/locations?kind=district&limit=100')).body.items).toHaveLength(77);
+  });
+
+  it('a form sent twice creates one listing, and nobody can use the number of another person’s form', async () => {
+    const u = await newUser(), other = await newUser(); const submissionId = '6f0e4a52-3f0b-4a43-9d5e-0a4f7a1b2c3d';
+    const [a, b] = await Promise.all([post(u, { title: 'Sent twice', submissionId }), post(u, { title: 'Sent twice', submissionId })]);
+    const c = await post(u, { title: 'Sent twice', submissionId });
+    expect([200, 201]).toContain(a.status); expect(new Set([a, b, c].map((r) => r.body.listing?.id ?? submissionId))).toEqual(new Set([submissionId])); expect(c.status).toBe(200);
+    expect((await query('SELECT count(*)::int AS n FROM listings WHERE title = $1', ['Sent twice']))[0].n).toBe(1);
+    expect((await post(other, { title: 'Not yours', submissionId })).status).toBe(409);
+  });
+
   it('falls back to newest-first without a browsing location', async () => {
     const r = await api().get('/api/v1/listings?type=found&q=Sort');
     expect(r.body.sortedBy).toBe('newest');
@@ -142,6 +178,42 @@ describe('location sorting and distance (no GPS)', () => {
     expect(await count(`districtId=${await loc('Kathmandu')}&category=mobile_phones`)).toBe(1);
     expect(await count(`districtId=${await loc('Kaski')}&category=mobile_phones`)).toBe(0);
     expect(await count('q=100%25')).toBe(0); // LIKE wildcards are escaped
+  });
+});
+
+describe('sample pictures', () => {
+  it('every item has exactly one picture that exists, and no name belongs to two items', async () => {
+    const dir = path.resolve(__dirname, '../public/samples');
+    expect(fs.readdirSync(dir).filter((f) => f.endsWith('.webp')).sort()).toEqual(samples.map((s) => s.key + '.webp').sort());
+    const all = samples.flatMap((s) => [s.name, ...s.also].map((n) => n.toLowerCase())); expect(new Set(all).size).toBe(all.length);
+    for (const s of samples) expect(matchSample(s.name)?.key, s.name).toBe(s.key);
+    const r = await api().get('/api/v1/samples'); expect(r.body.items).toHaveLength(samples.length); expect(r.body.items[0]).toEqual({ key: 'wallet', name: 'Wallet', url: '/samples/wallet.webp' });
+    expect((await api().get('/samples/pen.webp')).headers['content-type']).toBe('image/webp');
+  });
+  it('matches names safely', () => {
+    const key = (t: string, c?: string) => matchSample(t, c)?.key ?? null;
+    expect(['black leather WALLET', 'Wallet black', 'Wallet with keys', 'iPhone 13 Pro Max', 'Bunch of keys', 'Citizenship', 'Jewellery', 'Phone charger', 'Keys lost near temple'].map((t) => key(t)))
+      .toEqual(['wallet', 'wallet', 'wallet', 'phone', 'keys', 'id-card', 'jewellery', 'charger', 'keys']);
+    for (const t of ['', 'Phone case', 'Samsung TV', 'Sleeping bag', 'Dog collar', 'Penguin', 'Toy car', 'पर्स']) expect(key(t), t).toBeNull();
+    expect([key('Nokia 3310', 'mobile_phones'), key('Phone case', 'mobile_phones'), key('Collar', 'pets')]).toEqual(['phone', null, null]);
+  });
+  it('is stored as a sample, follows the name, and gives way to a real photo', async () => {
+    const u = await newUser(); const made = await post(u, { title: 'Black wallet', useSample: 'true' }); const l = made.body.listing;
+    // imageUrl stays empty: an app that does not know samples must not show one as a real photo.
+    expect(l).toMatchObject({ imageType: 'sample', sample: { key: 'wallet', url: '/samples/wallet.webp' }, imageUrl: null, thumbUrl: null });
+    const edit = (f: Record<string, string>, image?: Buffer) => { let r = api().patch('/api/v1/listings/' + l.id).set(u.auth); for (const [k, v] of Object.entries(f)) r = r.field(k, v); return image ? r.attach('image', image, 'x.png') : r; };
+    expect((await edit({ title: 'Red pen' })).body.listing.sample.key).toBe('pen');
+    expect((await edit({ title: 'Something else' })).body.listing).toMatchObject({ imageType: null, sample: null });
+    expect((await edit({ title: 'Watch', useSample: 'true' })).body.listing.sample.key).toBe('watch');
+    expect((await edit({}, await png())).body.listing).toMatchObject({ imageType: 'actual', sample: null, imageUrl: expect.stringContaining('/uploads/') });
+    expect((await edit({ title: 'Wrist watch' })).body.listing.imageType).toBe('actual'); // a real photo is never replaced by itself
+    expect((await edit({ removeImage: 'true', useSample: 'true' })).body.listing.sample.key).toBe('watch');
+    expect((await edit({ removeImage: 'true', useSample: 'false' })).body.listing.imageType).toBeNull();
+    const both = await post(u, { title: 'Blue pen', useSample: 'true' }, await png()); expect(both.body.listing.imageType).toBe('actual');
+    expect((await post(u, { title: 'Umbrella' })).body.listing.imageType).toBeNull(); // only when asked for
+    expect((await post(u, { title: 'Strange thing', useSample: 'true' })).body.listing.imageType).toBeNull();
+    const forged = await post(u, { title: 'Forged', image_key: 'sample:wallet', sample: 'wallet' }); expect(forged.body.listing.sample).toBeNull();
+    expect((await api().delete('/api/v1/listings/' + l.id).set(u.auth)).status).toBe(204);
   });
 });
 

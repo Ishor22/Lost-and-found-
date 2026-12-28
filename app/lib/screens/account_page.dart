@@ -43,8 +43,8 @@ class _AccountPageState extends State<AccountPage> {
 
   Future<void> _post(String type) async {
     final posted = await openPostForm(context, type);
-    if (posted == null || !mounted) return;
-    posted == true ? Navigator.of(context).pop(type) : _load();
+    if (!mounted) return;
+    posted ? Navigator.of(context).pop(type) : _load();
   }
 
   Widget _postButtons() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

@@ -35,12 +35,12 @@ void main() {
     });
     test('builds short place names from the location parts', () {
       Listing at(Map<String, dynamic> loc) => Listing.fromJson({...json(), 'location': loc});
-      expect(at({'place': 'New Baneshwor', 'municipality': 'Kathmandu Metropolitan City', 'district': 'Kathmandu'}).shortLocation, 'New Baneshwor, Kathmandu');
-      expect(at({'municipality': 'Pokhara Metropolitan City', 'district': 'Kaski'}).shortLocation, 'Pokhara, Kaski');
-      expect(at({'municipality': 'Lalitpur Metropolitan City', 'district': 'Lalitpur'}).shortLocation, 'Lalitpur');
-      expect(at({'customPlace': 'Behind the temple', 'district': 'Bhaktapur'}).detailLocation, 'Behind the temple, Bhaktapur');
-      expect(at({'province': 'Bagmati Province'}).shortLocation, 'Bagmati Province');
-      expect(at({}).shortLocation, isNull);
+      expect(at({'place': 'New Baneshwor', 'municipality': 'Kathmandu Metropolitan City', 'district': 'Kathmandu'}).locationText, 'New Baneshwor, Kathmandu');
+      expect(at({'municipality': 'Pokhara Metropolitan City', 'district': 'Kaski'}).locationText, 'Pokhara, Kaski');
+      expect(at({'municipality': 'Lalitpur Metropolitan City', 'district': 'Lalitpur'}).locationText, 'Lalitpur');
+      expect(at({'customPlace': 'Behind the temple', 'district': 'Bhaktapur'}).locationText, 'Behind the temple, Bhaktapur');
+      expect(at({'province': 'Bagmati Province'}).locationText, 'Bagmati Province');
+      expect(at({}).locationText, isNull);
     });
     test('categories cover the spec', () {
       expect(categories.map((c) => c.label), ['Mobile phones', 'Wallets', 'Bags', 'Documents', 'Keys', 'Jewelry', 'Money', 'Vehicles', 'Pets', 'Other']);
@@ -140,7 +140,7 @@ void main() {
     await tester.ensureVisible(find.text('Post Lost Item'));
     await tester.tap(find.text('Post Lost Item'));
     await tester.pumpAndSettle();
-    expect(find.text('Log in or create an account to post an item.'), findsOneWidget);
+    expect(find.text('Date lost (optional)'), findsOneWidget); // the form; a login is only needed to send it
   });
 
   for (final size in const [Size(320, 568), Size(800, 360), Size(1024, 1366)]) {
@@ -149,7 +149,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await pumpHome(tester, FakeApi(), browse: BrowseState()..location = LocationItem(id: 5, kind: 'municipality', name: 'Kathmandu')
-        ..area = Area(LocationItem(id: 1, kind: 'province', name: 'Bagmati Province'), LocationItem(id: 2, kind: 'district', name: 'Kathmandu'), LocationItem(id: 5, kind: 'municipality', name: 'Kathmandu Metropolitan City')));
+        ..area = Area(LocationItem(id: 2, kind: 'district', name: 'Kathmandu'), 'New Baneshwor, near the bus stop'));
       await tester.tap(find.text('Select Area'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);

@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import sharp from 'sharp';
 import { HttpError } from './http';
+import { isSampleKey } from './samples';
 import { storage } from './storage';
 
 /**
@@ -29,5 +30,5 @@ export async function processAndStoreImage(buf: Buffer): Promise<{ imageKey: str
 }
 
 export async function deleteImages(keys: Array<string | null | undefined>) {
-  for (const k of keys) if (k) await storage.remove(k).catch((e) => console.error('image cleanup failed', e));
+  for (const k of keys) if (k && !isSampleKey(k)) await storage.remove(k).catch((e) => console.error('image cleanup failed', e));
 }

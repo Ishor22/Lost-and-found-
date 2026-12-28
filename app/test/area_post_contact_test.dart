@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -9,6 +10,7 @@ import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 import 'package:found_and_lost/api/api_client.dart';
 import 'package:found_and_lost/main.dart';
+import 'package:found_and_lost/screens/post_listing_page.dart';
 
 /// Records what would be handed to the phone app.
 class FakeDialer extends UrlLauncherPlatform {
@@ -22,22 +24,18 @@ class FakeDialer extends UrlLauncherPlatform {
   }
 }
 
-const places = {
-  null: [(1, 'province', 'Bagmati Province'), (2, 'province', 'Gandaki Province')],
-  1: [(11, 'district', 'Kathmandu'), (12, 'district', 'Lalitpur')],
-  2: [(21, 'district', 'Kaski')],
-  11: [(111, 'municipality', 'Kathmandu Metropolitan City')],
-  12: [(121, 'municipality', 'Lalitpur Metropolitan City')],
-  21: [(211, 'municipality', 'Pokhara Metropolitan City')],
-};
+const districts = [(11, 'Kathmandu'), (12, 'Lalitpur'), (21, 'Kaski')];
 
 class FakeServer {
   final lists = <Map<String, String>>[]; // queries of the list requests
   final messages = <String>[];
+  final posts = <Map<String, String>>[]; // fields of the posted items
+  bool expired = false; // the next post is refused because the session has ended
+  Map<String, dynamic>? sample;
   String role = 'user', title = 'Black wallet';
   Map<String, dynamic> item(String type, {bool detail = false}) => {
         'id': 'real', 'type': type, 'title': title, 'category': 'other', 'description': 'Text', 'status': 'active', 'createdAt': '2026-12-01T10:00:00.000Z',
-        'isOwner': false, 'posterName': 'Anu', 'location': {'province': 'Bagmati Province', 'district': 'Kathmandu', 'municipality': 'Kathmandu Metropolitan City'},
+        'sample': sample, 'isOwner': false, 'posterName': 'Anu', 'location': {'province': 'Bagmati Province', 'district': 'Kathmandu', 'districtId': 11, 'municipality': 'Kathmandu Metropolitan City'},
         'contact': {'preference': 'both', 'canMessage': true, 'canCall': detail, 'phone': detail ? '+977 98-00000000' : null},
       };
 
@@ -54,14 +52,24 @@ class FakeServer {
       case 'GET /notifications':
         return json({'unread': 0, 'items': []});
       case 'GET /locations':
-        final parent = int.tryParse(q['parentId'] ?? '');
-        return json({'items': [for (final p in places[parent] ?? const <(int, String, String)>[]) {'id': p.$1, 'kind': p.$2, 'name': p.$3, 'parentId': parent}]});
+        expect(q, {'kind': 'district', 'limit': '100'});
+        return json({'items': [for (final d in districts) {'id': d.$1, 'kind': 'district', 'name': d.$2, 'parentId': 1}]});
+      case 'GET /samples/match':
+        final key = {'wallet': 'wallet', 'pen': 'pen'}[q['title']!.toLowerCase()];
+        return json({'sample': key == null ? null : {'key': key, 'name': key, 'url': '/samples/$key.webp'}});
       case 'GET /listings':
         lists.add(q);
-        final none = q['provinceId'] == '2';
+        final none = q['districtId'] == '21';
         return json({'items': none ? [] : [item(q['type'] ?? 'found')], 'total': none ? 0 : 1});
       case 'POST /listings':
-        return json({'listing': item('lost')}, 201);
+        if (expired) {
+          expired = false;
+          return json({'error': 'Please log in'}, 401);
+        }
+        posts.add({for (final m in RegExp('name="([^"]+)"[^\r]*\r\n(?:[^\r]+\r\n)*\r\n([^\r]*)').allMatches(latin1.decode(r.bodyBytes))) m[1]!: m[2]!});
+        return json({'listing': item(posts.last['type']!)}, 201);
+      case 'POST /auth/register':
+        return json({'accessToken': 'a', 'refreshToken': 'r', 'user': user}, 201);
       case 'GET /listings/real':
         return json({'listing': item('found', detail: true)});
       case 'GET /listings/real/conversations':
@@ -105,98 +113,207 @@ void main() {
     await tap(t, find.widgetWithText(FilledButton, 'Log in'));
   }
 
-  Finder box(String label) => find.ancestor(of: find.text(label), matching: find.bySubtype<DropdownButtonFormField<int?>>());
-  Future<void> choose(WidgetTester t, String label, String option) async {
-    await tap(t, box(label));
-    await t.tap(find.text(option).last);
+  Future<void> district(WidgetTester t, String name) async {
+    await tap(t, find.byType(DropdownButtonFormField<int>));
+    await t.tap(find.text(name).last);
     await t.pumpAndSettle();
   }
 
-  testWidgets('Select Area filters both lists, stays after a restart, and can be changed and cleared', (t) async {
+  Future<void> area(WidgetTester t, String name, [String place = '']) async {
+    await tap(t, find.text('Select Area'));
+    await district(t, name);
+    await t.enterText(find.widgetWithText(TextField, 'Specific Location (optional)'), place);
+    await tap(t, find.text('Show items'));
+  }
+
+  Future<void> openForm(WidgetTester t, String title) async {
+    await t.tap(find.byTooltip(title));
+    await t.pumpAndSettle();
+  }
+
+  Finder field(String label) => find.widgetWithText(TextFormField, label);
+
+  /// Fills in everything except the photo.
+  Future<void> fillIn(WidgetTester t, String name) async {
+    await t.enterText(field('Item name *'), name);
+    await t.enterText(field('Description (optional)'), 'With a blue zip');
+    await district(t, 'Lalitpur');
+    await t.enterText(field('Specific Location *'), 'Jawalakhel,  near the parking area');
+    await tap(t, find.text('Both'));
+    await t.enterText(field('Phone number *'), '9800000000');
+    await t.pumpAndSettle();
+  }
+
+  Finder postButton() => find.widgetWithText(FilledButton, 'Post Item');
+  const filled = {'title': 'Wallet', 'description': 'With a blue zip', 'districtId': '12', 'customPlace': 'Jawalakhel, near the parking area',
+    'contactPreference': 'both', 'phone': '9800000000', 'showPhone': 'true', 'useSample': 'true'};
+
+  testWidgets('Select Area: district and optional specific location for both lists; kept, changed and cleared', (t) async {
     await start(t);
     final button = t.getRect(find.widgetWithText(FilledButton, 'Select Area'));
     expect(button.right, greaterThan(360)); // top right
     expect(button.top, lessThan(120));
     await tap(t, find.text('Select Area'));
-    expect(find.text('Choose a province first'), findsOneWidget);
-    expect(find.text('Choose a district first'), findsOneWidget);
-    expect(t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Show items')).enabled, isFalse);
-    await choose(t, 'Province', 'Gandaki Province');
-    await choose(t, 'District', 'Kaski');
-    await choose(t, 'Province', 'Bagmati Province'); // a new province resets the district
-    expect(find.text('Kaski'), findsNothing);
-    expect(find.text('All of Bagmati Province'), findsOneWidget);
-    await choose(t, 'District', 'Kathmandu');
-    await choose(t, 'Municipality', 'Kathmandu Metropolitan City');
-    await tap(t, find.text('Show items'));
-    const label = 'Kathmandu Metropolitan City, Kathmandu, Bagmati Province';
-    expect(find.text(label), findsOneWidget);
-    expect(server.lists.last, allOf(containsPair('type', 'found'), containsPair('municipalityId', '111')));
+    expect(t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Show items')).enabled, isFalse); // a district is needed
+    expect(find.textContaining('Province'), findsNothing);
+    await tap(t, find.widgetWithText(OutlinedButton, 'Clear Filter'));
+    await area(t, 'Kathmandu');
+    expect(server.lists.last, allOf(containsPair('type', 'found'), containsPair('districtId', '11')));
+    expect(server.lists.last.containsKey('place'), isFalse);
+    await area(t, 'Kathmandu', '  new   Baneshwor ');
+    expect(find.text('new Baneshwor, Kathmandu'), findsOneWidget);
+    expect(server.lists.last, containsPair('place', 'new Baneshwor'));
     await tap(t, find.text('Lost Item'));
-    expect(find.text(label), findsOneWidget);
-    expect(server.lists.last, allOf(containsPair('type', 'lost'), containsPair('municipalityId', '111')));
+    expect(find.text('new Baneshwor, Kathmandu'), findsOneWidget);
+    expect(server.lists.last, allOf(containsPair('type', 'lost'), containsPair('districtId', '11'), containsPair('place', 'new Baneshwor')));
 
     await start(t); // app opened again
-    expect(find.text(label), findsOneWidget);
-    await tap(t, find.text('Select Area'));
-    await choose(t, 'Province', 'Gandaki Province');
-    await tap(t, find.text('Show items'));
-    expect(server.lists.last['provinceId'], '2');
-    expect(server.lists.last.containsKey('municipalityId'), isFalse);
-    expect(find.text('No found items in Gandaki Province yet.'), findsOneWidget);
-    await tap(t, find.text('Clear'));
-    expect(find.text('Gandaki Province'), findsNothing);
-    expect(server.lists.last.keys, isNot(contains('provinceId')));
+    expect(find.text('new Baneshwor, Kathmandu'), findsOneWidget);
+    await area(t, 'Kaski');
+    expect(find.text('No found items in Kaski yet.'), findsOneWidget);
+    await tap(t, find.text('Clear Filter'));
+    expect(server.lists.last.keys, isNot(contains('districtId')));
     expect(find.text('Black wallet'), findsOneWidget);
   });
 
-  testWidgets('+ opens the form of the open page at once; signed out it asks for the login first', (t) async {
+  testWidgets('An area saved by an older version is ignored when it has no district', (t) async {
+    SharedPreferences.setMockInitialValues({'browse_area': jsonEncode({'province': {'id': 1, 'kind': 'province', 'name': 'Bagmati Province'}, 'district': null})});
     await start(t);
-    await t.tap(find.byTooltip('Post Found Item'));
-    await t.pumpAndSettle();
-    expect(find.text('Log in or create an account to post an item.'), findsOneWidget);
+    expect(find.text('Clear Filter'), findsNothing);
+    expect(find.text('Black wallet'), findsOneWidget);
+  });
+
+  testWidgets('+ opens the form of the open page without a login; missing fields are reported', (t) async {
+    await start(t, size: const Size(320, 568));
+    await openForm(t, 'Post Found Item');
+    expect(find.text('Date found (optional)'), findsOneWidget);
     await t.pageBack();
     await t.pumpAndSettle();
     await tap(t, find.text('Lost Item'));
-    await t.tap(find.byTooltip('Post Lost Item'));
-    await t.pumpAndSettle();
-    await logIn(t);
-    expect(find.text('Post Lost Item'), findsOneWidget); // the form
+    await openForm(t, 'Post Lost Item');
     expect(find.text('Date lost (optional)'), findsOneWidget);
-    await tap(t, find.text('Phone'));
-    expect(find.text('9811112222'), findsOneWidget); // the account's own number is filled in
-    await tap(t, find.text('Message'));
-    await t.enterText(find.widgetWithText(TextFormField, 'Item name *'), 'Hat');
-    await tap(t, find.widgetWithText(FilledButton, 'Post'));
-    expect(find.text('Your listing is live.'), findsOneWidget);
-    expect(find.text('Lost Items'), findsOneWidget);
-    await t.pumpAndSettle(const Duration(seconds: 5));
-    await tap(t, find.text('Found Item'));
-    await t.tap(find.byTooltip('Post Found Item'));
-    await t.pumpAndSettle();
-    expect(find.text('Date found (optional)'), findsOneWidget);
+    await tap(t, postButton());
+    expect(find.text('Please enter the item name'), findsOneWidget);
+    expect(find.text('Please choose the district'), findsOneWidget);
+    expect(find.text('Please enter the specific location'), findsOneWidget);
+    expect(find.text('Log in'), findsNothing);
+    expect(server.posts, isEmpty);
+    expect(t.takeException(), isNull);
   });
 
-  testWidgets('An administrator who logs in through + gets the form, not the admin view', (t) async {
+  testWidgets('Signed out: a cancelled login keeps the form; logging in then posts it once', (t) async {
+    await start(t);
+    await tap(t, find.text('Lost Item'));
+    await openForm(t, 'Post Lost Item');
+    await fillIn(t, 'Wallet');
+    await tap(t, postButton());
+    expect(find.textContaining('Everything you filled in is kept'), findsOneWidget);
+    expect(find.text('New here? Create an account'), findsOneWidget);
+    expect(server.posts, isEmpty);
+    await t.pageBack();
+    await t.pumpAndSettle();
+    expect(find.textContaining('Not posted yet'), findsOneWidget);
+    expect(find.text('Jawalakhel,  near the parking area'), findsOneWidget);
+    expect(find.text('Lalitpur'), findsOneWidget);
+    await tap(t, postButton());
+    await logIn(t);
+    expect(find.text('Your listing is live.'), findsOneWidget);
+    expect(find.text('Lost Items'), findsOneWidget);
+    expect(server.posts, hasLength(1));
+    for (final e in {...filled, 'type': 'lost'}.entries) {
+      expect(server.posts.single[e.key], e.value, reason: e.key);
+    }
+    expect(server.posts.single['submissionId'], matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')));
+  });
+
+  testWidgets('Signed out: creating an account also continues', (t) async {
+    await start(t);
+    await openForm(t, 'Post Found Item');
+    await fillIn(t, 'Wallet');
+    await tap(t, postButton());
+    await tap(t, find.text('New here? Create an account'));
+    await t.enterText(field('Your name'), 'Newcomer');
+    await t.enterText(field('Email'), 'new@example.com');
+    await t.enterText(field('Password'), 'password123');
+    await tap(t, find.widgetWithText(FilledButton, 'Create account'));
+    expect(find.text('Your listing is live.'), findsOneWidget);
+    expect(server.posts.single, containsPair('type', 'found'));
+    expect(server.posts.single, containsPair('useSample', 'true'));
+  });
+
+  testWidgets('An administrator who posts signed out returns to the lists, not to the admin view', (t) async {
     server.role = 'admin';
     await start(t);
-    await t.tap(find.byTooltip('Post Found Item'));
-    await t.pumpAndSettle();
+    await openForm(t, 'Post Found Item');
+    await fillIn(t, 'Wallet');
+    await tap(t, postButton());
     await logIn(t);
-    expect(find.text('Date found (optional)'), findsOneWidget);
+    expect(find.text('Found Items'), findsOneWidget);
+    expect(server.posts, hasLength(1));
+  });
+
+  testWidgets('An ended session asks for the login and then posts; two quick taps post once', (t) async {
+    await start(t);
+    await openForm(t, 'Post Found Item');
+    await fillIn(t, 'Wallet');
+    await tap(t, postButton());
+    server.expired = true;
+    await logIn(t);
+    expect(server.posts, isEmpty);
+    await logIn(t);
+    expect(server.posts, hasLength(1));
+    await openForm(t, 'Post Found Item');
+    await fillIn(t, 'Pen');
+    await t.ensureVisible(postButton());
+    await t.pumpAndSettle();
+    await t.tap(postButton());
+    await t.tap(postButton());
+    await t.pumpAndSettle();
+    expect(server.posts, hasLength(2));
+  });
+
+  testWidgets('One sample picture per item name, marked SAMPLE; unknown names get none; it can be left out', (t) async {
+    await start(t);
+    await openForm(t, 'Post Found Item');
+    expect(find.text('SAMPLE'), findsNothing);
+    Future<void> name(String s) async {
+      await t.enterText(field('Item name *'), s);
+      await t.pump(const Duration(milliseconds: 350));
+      await t.pumpAndSettle();
+    }
+
+    String picture() => t.widget<CachedNetworkImage>(find.descendant(of: find.byType(PostListingPage), matching: find.byType(CachedNetworkImage))).imageUrl;
+    await name('Wallet');
+    expect(find.text('SAMPLE'), findsOneWidget);
+    expect(picture(), 'https://found-and-lost-red.vercel.app/samples/wallet.webp');
+    await name('pen');
+    expect(picture(), endsWith('/samples/pen.webp'));
+    await name('Strange thing');
+    expect(find.text('SAMPLE'), findsNothing);
+    await name('Wallet');
+    await tap(t, find.text('No picture'));
+    expect(find.text('SAMPLE'), findsNothing);
+    await tap(t, find.text('Use sample picture'));
+    expect(find.text('SAMPLE'), findsOneWidget);
+  });
+
+  testWidgets('A sample picture is marked on the card and on the details page', (t) async {
+    server.sample = {'key': 'wallet', 'name': 'Wallet', 'url': '/samples/wallet.webp'};
+    await start(t);
+    expect(find.text('SAMPLE'), findsOneWidget);
+    await tap(t, find.text('Black wallet'));
+    expect(find.text('SAMPLE'), findsOneWidget);
+    expect(find.textContaining('is not a photo of this item'), findsOneWidget);
   });
 
   testWidgets('Posting outside the chosen area clears it, so the new item is visible', (t) async {
     await start(t);
-    await tap(t, find.text('Select Area'));
-    await choose(t, 'Province', 'Gandaki Province');
-    await tap(t, find.text('Show items'));
-    await t.tap(find.byTooltip('Post Found Item'));
-    await t.pumpAndSettle();
+    await area(t, 'Kaski');
+    await openForm(t, 'Post Found Item');
+    await fillIn(t, 'Wallet');
+    await tap(t, postButton());
     await logIn(t);
-    await t.enterText(find.widgetWithText(TextFormField, 'Item name *'), 'Hat');
-    await tap(t, find.widgetWithText(FilledButton, 'Post'));
-    expect(find.text('Clear'), findsNothing);
+    expect(find.text('Clear Filter'), findsNothing);
     expect(find.text('Black wallet'), findsOneWidget);
   });
 

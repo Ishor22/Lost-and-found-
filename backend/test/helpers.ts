@@ -38,6 +38,7 @@ export async function loc(name: string): Promise<number> {
   if (!r) throw new Error('no location ' + name);
   return r.id;
 }
+export const districtNo = async (name: string): Promise<number> => (await query("SELECT id FROM locations WHERE kind = 'district' AND name = $1", [name]))[0].id;
 export const png = (w = 600, h = 400) => sharp({ create: { width: w, height: h, channels: 3, background: '#3366cc' } }).png().toBuffer();
 
 let seq = 0;

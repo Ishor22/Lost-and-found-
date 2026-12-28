@@ -158,13 +158,14 @@ adminRoute(/^\/admin\/item\/([0-9a-f-]{36})$/, 'Item Details', async (v, id) => 
   };
   const del = act('Delete listing', 'danger block', async () => { if (await removeListing(l)) (visited > 1 ? history.back() : go('#/admin/' + (l.isDemo ? 'demo' : l.type))); });
   const fact = (ic, text) => el('div', { class: 'fact' }, icon(ic), el('span', {}, text));
-  v.className = 'detail' + (l.imageUrl ? ' has-photo' : '');
+  v.className = 'detail' + (hasPicture(l) ? ' has-photo' : '');
   v.replaceChildren(
-    l.imageUrl ? el('button', { class: 'photo', onclick: () => zoomPhoto(l), 'aria-label': 'Open photo full screen' }, el('img', { src: l.imageUrl, alt: l.title })) : null,
+    bigPhoto(l),
     el('div', { class: 'info' },
       el('h2', {}, l.title, l.isDemo ? el('span', { class: 'demo' }, 'DEMO') : null, l.removedAt ? el('span', { class: 'pill bad' }, 'hidden') : null, l.status !== 'active' ? el('span', { class: 'pill grey' }, l.status) : null),
       l.isDemo ? el('p', { class: 'notice' }, `This is a demo listing, shown as an example. It is not a real ${kind.toLowerCase()} item. `, el('a', { href: '/photo-credits.txt' }, 'Photo credits')) : null,
-      fact('pin', placeText(l.location, true)),
+      sampleNote(l),
+      fact('pin', placeText(l.location)),
       l.eventDate ? fact('calendar', `${kind}: ${longDate(l.eventDate)}`) : null,
       l.isDemo ? null : fact('account', email ? `${l.posterName} (${email})` : l.posterName),
       phone ? fact('call', phone + (l.contact.showPhone ? '' : ' (not shown to the public)')) : null,

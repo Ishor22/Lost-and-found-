@@ -5,6 +5,22 @@ export type ResolvedLocation = {
   provinceId: number | null; districtId: number | null; municipalityId: number | null;
 };
 
+/**
+ * District and "Specific Location" of the posting form. When the text starts with a place or municipality of that district that is
+ * in the location data ("New Baneshwor, near the bus stop"), the listing is linked to it. Otherwise only the district is known.
+ */
+export async function resolveDistrict(districtId: number, specific: string): Promise<ResolvedLocation | null> {
+  const district = await resolveLocation(districtId);
+  if (district?.kind !== 'district') return null;
+  const name = specific.split(',')[0].replace(/\s+/g, ' ').trim();
+  const [known] = await query<{ id: number }>(
+    `SELECT l.id FROM locations l LEFT JOIN locations m ON m.id = l.parent_id
+      WHERE (l.parent_id = $1 OR m.parent_id = $1) AND l.kind IN ('place','municipality') AND $2 <> ''
+        AND lower($2) IN (lower(l.name), lower(regexp_replace(l.name, ' (Sub-Metropolitan City|Metropolitan City|Rural Municipality|Municipality)$', '')))
+      ORDER BY (l.kind = 'place') DESC, l.id LIMIT 1`, [districtId, name]);
+  return known ? resolveLocation(known.id) : district;
+}
+
 /** Resolves a location id plus its ancestors (province/district/municipality). */
 export async function resolveLocation(id: number): Promise<ResolvedLocation | null> {
   const rows = await query<any>(

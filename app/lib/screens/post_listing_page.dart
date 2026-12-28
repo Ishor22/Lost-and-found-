@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:math';
+import 'dart:typed_data';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -6,15 +10,25 @@ import '../api/api_client.dart';
 import '../models.dart';
 import '../state/auth_state.dart';
 import '../state/browse_state.dart';
+import '../theme.dart';
 import '../utils.dart';
-import 'location_picker_page.dart';
+import '../widgets/district_field.dart';
+import '../widgets/listing_card.dart';
 
 String postTitle(String type) => type == 'lost' ? 'Post Lost Item' : 'Post Found Item';
 
-/// Opens the form for [type], after the login when needed. Returns true when an item was posted, null when the login was cancelled.
-Future<bool?> openPostForm(BuildContext context, String type) async {
-  if (!await ensureLoggedIn(context, reason: 'Log in or create an account to post an item.') || !context.mounted) return null;
-  return await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => PostListingPage(type: type))) ?? false;
+/// Opens the form for [type]; a login is only asked for when the finished form is sent. Returns true when an item was posted.
+Future<bool> openPostForm(BuildContext context, String type) async =>
+    await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => PostListingPage(type: type))) ?? false;
+
+/// A random UUID (version 4).
+String _newId() {
+  final r = Random.secure();
+  final b = [for (var i = 0; i < 16; i++) r.nextInt(256)];
+  b[6] = b[6] & 0x0f | 0x40;
+  b[8] = b[8] & 0x3f | 0x80;
+  final h = [for (final x in b) x.toRadixString(16).padLeft(2, '0')].join();
+  return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
 }
 
 /// Create a lost/found listing, or edit an existing one when [existing] is given.
@@ -36,11 +50,23 @@ class _PostListingPageState extends State<PostListingPage> {
   bool _showPhone = true;
   DateTime? _date;
   XFile? _image;
-  bool _removeImage = false, _busy = false;
-  LocationItem? _location;
-  String? _customPlace;
-  bool _locationTouched = false;
+  Uint8List? _imageBytes;
+  bool _busy = false;
   String? _error;
+
+  /// Sent with the form, so the server never creates a second listing from it.
+  final _id = _newId();
+
+  late final _place = TextEditingController(text: widget.existing?.specificLocation);
+  late final String _oldPlace = widget.existing?.specificLocation ?? '';
+  late int? _districtId = widget.existing?.districtId;
+
+  /// The photo the listing already has, unless it was removed in this form.
+  late String? _oldPhoto = widget.existing?.thumbUrl;
+  SamplePicture? _sample;
+  bool _wantSample = true;
+  Timer? _typing;
+  int _sampleRequest = 0;
 
   bool get _editing => widget.existing != null;
   bool get _isLost => widget.type == 'lost';
@@ -55,32 +81,47 @@ class _PostListingPageState extends State<PostListingPage> {
       _pref = e.contactPreference;
       _showPhone = e.showPhone ?? true;
       _date = e.eventDate == null ? null : DateTime.tryParse(e.eventDate!);
-      _customPlace = e.customPlace;
+      _sample = e.sample;
+      _wantSample = e.sample != null;
+      _findSample();
     }
   }
 
   @override
   void dispose() {
+    _typing?.cancel();
+    _place.dispose();
     _title.dispose();
     _desc.dispose();
     _phone.dispose();
     super.dispose();
   }
 
-  String? get _locationText {
-    if (_locationTouched) return _location?.label ?? _customPlace;
-    return widget.existing?.locationLabel;
+  /// Asks the server for the one sample picture that belongs to the item name.
+  Future<void> _findSample() async {
+    final request = ++_sampleRequest, title = _title.text.trim();
+    SamplePicture? found;
+    if (title.isNotEmpty) {
+      try {
+        found = await context.read<ApiClient>().sampleFor(title, _category);
+      } catch (_) {/* the server chooses again when the item is posted */}
+    }
+    if (mounted && request == _sampleRequest) setState(() => _sample = found);
+  }
+
+  void _titleChanged(String _) {
+    _typing?.cancel();
+    _typing = Timer(const Duration(milliseconds: 300), _findSample);
   }
 
   Future<void> _pickImage(ImageSource src) async {
-    final f = await ImagePicker().pickImage(source: src, maxWidth: 1600, imageQuality: 85);
-    if (f != null) setState(() { _image = f; _removeImage = false; });
-  }
-
-  Future<void> _pickLocation() async {
-    final r = await Navigator.of(context).push<LocationChoice>(MaterialPageRoute(
-        builder: (_) => LocationPickerPage(title: _isLost ? 'Where did you lose it?' : 'Where did you find it?', allowCustom: true)));
-    if (r != null) setState(() { _location = r.location; _customPlace = r.customPlace; _locationTouched = true; });
+    try {
+      final f = await ImagePicker().pickImage(source: src, maxWidth: 1600, imageQuality: 85);
+      final bytes = await f?.readAsBytes();
+      if (f != null && mounted) setState(() { _image = f; _imageBytes = bytes; });
+    } catch (_) {
+      if (mounted) showSnack(context, 'Could not open the ${src == ImageSource.camera ? 'camera' : 'photos'}.');
+    }
   }
 
   Future<void> _pickDate() async {
@@ -89,9 +130,49 @@ class _PostListingPageState extends State<PostListingPage> {
     if (d != null) setState(() => _date = d);
   }
 
+  bool get _moved => !_editing || _districtId != widget.existing!.districtId || _place.text.trim() != _oldPlace;
+
   Future<void> _submit() async {
-    if (!_form.currentState!.validate()) return;
+    if (_busy) return; // one tap, one listing
+    final wrong = _form.currentState!.validateGranularly();
+    if (wrong.isNotEmpty) {
+      setState(() => _error = 'Please check the fields marked in red.');
+      Scrollable.ensureVisible(wrong.first.context, alignment: 0.2, duration: const Duration(milliseconds: 250));
+      return;
+    }
+    // A list that has not loaded (yet) is not checked by the form itself.
+    if (_moved && _districtId == null) return setState(() => _error = 'Please choose the district');
+    FocusScope.of(context).unfocus();
     setState(() { _busy = true; _error = null; });
+    try {
+      // Only now a login is needed. This form, with its photo, stays open underneath and is sent right after it.
+      if (!await _loggedIn()) return;
+      await _send();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.status == 401 && !context.read<AuthState>().loggedIn) {
+        try {
+          if (await _loggedIn()) await _send(); // the session had ended
+        } catch (e) {
+          if (mounted) setState(() => _error = errorText(e));
+        }
+      } else {
+        setState(() => _error = errorText(e));
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = errorText(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<bool> _loggedIn() async {
+    final ok = await ensureLoggedIn(context, reason: 'Log in or create an account to post this item. Everything you filled in is kept.');
+    if (!ok && mounted) setState(() => _error = 'Not posted yet: please log in or create an account. Your form is kept.');
+    return ok && mounted;
+  }
+
+  Future<void> _send() async {
     final fields = <String, String>{
       'title': _title.text.trim(),
       'category': _category,
@@ -100,57 +181,56 @@ class _PostListingPageState extends State<PostListingPage> {
       'phone': _pref == 'message' ? '' : _phone.text.trim(),
       'showPhone': (_pref == 'phone' || (_pref == 'both' && _showPhone)).toString(),
       'eventDate': _date == null ? '' : DateFormat('yyyy-MM-dd').format(_date!),
+      if (!_editing) ...{'type': widget.type, 'submissionId': _id},
+      if (_moved) ...{'districtId': '$_districtId', 'customPlace': _place.text.trim().replaceAll(RegExp(r'\s+'), ' ')},
+      if (_image == null && _oldPhoto == null) ...{
+        'useSample': '$_wantSample',
+        if (_editing && (!_wantSample || widget.existing!.thumbUrl != null)) 'removeImage': 'true',
+      },
     };
-    if (!_editing) fields['type'] = widget.type;
-    if (!_editing || _locationTouched) {
-      fields['locationId'] = _location?.id.toString() ?? '';
-      fields['customPlace'] = _customPlace ?? '';
+    final api = context.read<ApiClient>();
+    final browse = context.read<BrowseState>();
+    if (_editing) {
+      await api.multipart('PATCH', '/listings/${widget.existing!.id}', fields, _image);
+    } else {
+      final posted = Listing.fromJson((await api.multipart('POST', '/listings', fields, _image))['listing']);
+      // Otherwise the new item could be missing from the list.
+      final area = browse.area;
+      if (area != null) await browse.setArea(area.district.id == posted.districtId ? Area(area.district) : null);
     }
-    if (_editing && _removeImage && _image == null) fields['removeImage'] = 'true';
-    try {
-      final api = context.read<ApiClient>();
-      if (_editing) {
-        await api.multipart('PATCH', '/listings/${widget.existing!.id}', fields, _image);
-      } else {
-        final browse = context.read<BrowseState>();
-        final posted = Listing.fromJson((await api.multipart('POST', '/listings', fields, _image))['listing']);
-        // Otherwise the new item would be missing from the list.
-        if (!(browse.area?.contains(posted) ?? true)) await browse.setArea(null);
-      }
-      if (mounted) Navigator.of(context).pop(true);
-    } catch (e) {
-      if (mounted) setState(() => _error = errorText(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    if (mounted) Navigator.of(context).pop(true);
   }
 
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context);
     final needsPhone = _pref != 'message';
-    final hasExistingImage = _editing && widget.existing!.thumbUrl != null && !_removeImage && _image == null;
     return Scaffold(
       appBar: AppBar(title: Text(_editing ? 'Edit listing' : postTitle(widget.type))),
       body: SafeArea(
         child: Form(
           key: _form,
-          child: ListView(padding: const EdgeInsets.all(16), children: [
+          // Not a ListView: fields scrolled out of view must stay alive to be checked and kept.
+          child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             TextFormField(
               controller: _title,
+              onChanged: _titleChanged,
               textCapitalization: TextCapitalization.sentences,
               maxLength: 120,
               decoration: const InputDecoration(labelText: 'Item name *', hintText: 'e.g. Black leather wallet'),
               validator: (v) => (v ?? '').trim().length < 2 ? 'Please enter the item name' : null,
             ),
             const SizedBox(height: 4),
-            _photo(t, hasExistingImage),
+            _photo(),
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
               initialValue: _category,
               decoration: const InputDecoration(labelText: 'Category'),
               items: [for (final c in categories) DropdownMenuItem(value: c.key, child: Text(c.label))],
-              onChanged: (v) => setState(() => _category = v ?? 'other'),
+              onChanged: (v) {
+                _category = v ?? 'other';
+                _findSample();
+              },
             ),
             const SizedBox(height: 16),
             TextFormField(
@@ -162,9 +242,21 @@ class _PostListingPageState extends State<PostListingPage> {
               decoration: const InputDecoration(labelText: 'Description (optional)', hintText: 'Colour, brand, marks, what was inside…', alignLabelWithHint: true),
             ),
             const SizedBox(height: 8),
-            _tile(Icons.place_outlined, 'Location (optional)', _locationText ?? 'Choose a place or type one', _pickLocation,
-                trailing: _locationText == null ? null : IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() { _location = null; _customPlace = null; _locationTouched = true; }))),
-            const SizedBox(height: 12),
+            DistrictField(
+              initialId: _districtId,
+              onChanged: (d) => _districtId = d?.id,
+              validator: (_) => _moved && _districtId == null ? 'Please choose the district' : null,
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _place,
+              maxLength: 120,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                  labelText: 'Specific Location *', hintText: 'e.g. New Baneshwor, near the bus stop', helperText: 'The exact area, street, landmark or nearby place', counterText: ''),
+              validator: (v) => _moved && (v ?? '').trim().isEmpty ? 'Please enter the specific location' : null,
+            ),
+            const SizedBox(height: 16),
             _tile(Icons.event_outlined, _isLost ? 'Date lost (optional)' : 'Date found (optional)', _date == null ? 'Choose a date' : DateFormat.yMMMd().format(_date!), _pickDate,
                 trailing: _date == null ? null : IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() => _date = null))),
             const SizedBox(height: 20),
@@ -200,35 +292,55 @@ class _PostListingPageState extends State<PostListingPage> {
             const SizedBox(height: 20),
             FilledButton(
               onPressed: _busy ? null : _submit,
-              child: _busy ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : Text(_editing ? 'Save changes' : 'Post'),
+              child: _busy ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2)) : Text(_editing ? 'Save changes' : 'Post Item'),
             ),
-          ]),
+          ])),
         ),
       ),
     );
   }
 
-  Widget _photo(ThemeData t, bool hasExistingImage) {
-    Widget preview;
-    if (_image != null) {
-      preview = FutureBuilder(
-        future: _image!.readAsBytes(),
-        builder: (_, s) => s.hasData ? Image.memory(s.data!, fit: BoxFit.cover) : const SizedBox(),
-      );
-    } else if (hasExistingImage) {
-      preview = Image.network(widget.existing!.thumbUrl!, fit: BoxFit.cover);
-    } else {
-      preview = Icon(Icons.add_a_photo_outlined, color: t.colorScheme.outline, size: 32);
-    }
+  /// Photo of the item, or the one sample picture that belongs to its name.
+  Widget _photo() {
+    final real = _image != null || _oldPhoto != null;
+    final sample = !real && _wantSample ? _sample : null;
+    final Widget preview = _imageBytes != null
+        ? Image.memory(_imageBytes!, fit: BoxFit.cover, semanticLabel: 'Your photo')
+        : _oldPhoto != null || sample != null
+            ? CachedNetworkImage(imageUrl: _oldPhoto ?? sample!.url, fit: BoxFit.cover, errorWidget: (_, _, _) => const Icon(Icons.broken_image_outlined))
+            : const Icon(Icons.image_outlined, color: Color(0xFF9AA69E));
+    final small = OutlinedButton.styleFrom(minimumSize: const Size(0, 44), padding: const EdgeInsets.symmetric(horizontal: 14));
     return Row(children: [
-      ClipRRect(borderRadius: BorderRadius.circular(12), child: SizedBox(width: 96, height: 96, child: ColoredBox(color: t.colorScheme.surfaceContainerHighest, child: Center(child: preview)))),
-      const SizedBox(width: 12),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox.square(
+          dimension: ListingCard.photoSize,
+          child: Stack(fit: StackFit.expand, children: [
+            ColoredBox(color: AppColors.placeholder, child: preview),
+            if (sample != null) const Align(alignment: Alignment.bottomCenter, child: SampleLabel(width: ListingCard.photoSize)),
+          ]),
+        ),
+      ),
+      const SizedBox(width: 14),
       Expanded(
-        child: Wrap(spacing: 8, children: [
-          OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)), onPressed: () => _pickImage(ImageSource.gallery), icon: const Icon(Icons.photo_library_outlined), label: const Text('Gallery')),
-          OutlinedButton.icon(style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)), onPressed: () => _pickImage(ImageSource.camera), icon: const Icon(Icons.photo_camera_outlined), label: const Text('Camera')),
-          if (_image != null || hasExistingImage)
-            TextButton(onPressed: () => setState(() { _image = null; _removeImage = true; }), child: const Text('Remove photo')),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Wrap(spacing: 8, runSpacing: 4, children: [
+            OutlinedButton.icon(style: small, onPressed: () => _pickImage(ImageSource.gallery), icon: const Icon(Icons.photo_library_outlined), label: const Text('Gallery')),
+            OutlinedButton.icon(style: small, onPressed: () => _pickImage(ImageSource.camera), icon: const Icon(Icons.photo_camera_outlined), label: const Text('Camera')),
+            if (real)
+              TextButton(onPressed: () => setState(() { _image = null; _imageBytes = null; _oldPhoto = null; _wantSample = true; }), child: const Text('Remove photo'))
+            else if (_sample != null)
+              TextButton(onPressed: () => setState(() => _wantSample = !_wantSample), child: Text(sample != null ? 'No picture' : 'Use sample picture')),
+          ]),
+          const SizedBox(height: 4),
+          Text(
+            real
+                ? 'A photo of the real item.'
+                : sample != null
+                    ? 'Sample picture, not the real item. Add a photo if you have one.'
+                    : 'No photo? For common items a sample picture is shown.',
+            style: const TextStyle(fontSize: 14, color: AppColors.textMuted),
+          ),
         ]),
       ),
     ]);

@@ -137,6 +137,13 @@ class ApiClient {
     return (j['items'] as List).map((e) => LocationItem.fromJson(e)).toList();
   }
 
+  /// All districts of Nepal.
+  Future<List<LocationItem>> districts() => locations(kind: 'district');
+
+  /// The sample picture for an item name, or null when there is no fitting one.
+  Future<SamplePicture?> sampleFor(String title, String category) async =>
+      SamplePicture.from((await get('/samples/match', {'title': title, 'category': category}))['sample']);
+
   Future<ListingPage> listings({
     String? type, String? q, String? category, int? from, bool mine = false, String? status, int page = 1, int pageSize = 20, Area? area,
   }) async {

@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:found_and_lost/api/api_client.dart';
+import 'package:found_and_lost/models.dart';
 import 'package:found_and_lost/screens/listing_detail_page.dart';
 import 'package:found_and_lost/screens/listing_list_page.dart';
 import 'package:found_and_lost/screens/post_listing_page.dart';
@@ -76,7 +78,8 @@ void main() {
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('Brown wallet'), findsOneWidget);
-    expect(find.text('Thamel, Kathmandu'), findsOneWidget);
+    expect(find.text('Thamel'), findsOneWidget); // the district is a text of its own, so it is never cut off
+    expect(find.text(', Kathmandu'), findsOneWidget);
     expect(find.text('3 km'), findsOneWidget);
   });
 
@@ -149,34 +152,76 @@ void main() {
   });
 
   group('posting form', () {
-    testWidgets('item name is the only required field; submitting without it is blocked', (tester) async {
+    testWidgets('item name, district and specific location are required; submitting without them is blocked', (tester) async {
       tall(tester);
       var calls = 0;
-      final api = ApiClient(client: MockClient((r) async { calls++; return http.Response('{}', 201); }));
+      final api = ApiClient(client: MockClient((r) async { if (r.method != 'GET') calls++; return http.Response('{"items": []}', 200); }));
       await tester.pumpWidget(host(api, const PostListingPage(type: 'found')));
       expect(find.text('Post Found Item'), findsOneWidget);
-      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Post'));
-      await tester.tap(find.widgetWithText(FilledButton, 'Post'));
+      await tester.pumpAndSettle(); // the districts
+      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Post Item'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Post Item'));
       await tester.pump();
       expect(find.text('Please enter the item name'), findsOneWidget);
+      expect(find.text('Please choose the district'), findsOneWidget);
+      expect(find.text('Please enter the specific location'), findsOneWidget);
       expect(calls, 0);
     });
 
-    testWidgets('a listing with only a name is submitted without location, photo, phone or date', (tester) async {
+    testWidgets('nothing is sent while the districts could not be loaded', (tester) async {
       tall(tester);
-      late http.Request sent;
-      final api = ApiClient(client: MockClient((r) async { sent = r; return http.Response(jsonEncode({'listing': listingJson()}), 201); }));
-      await tester.pumpWidget(host(api, const PostListingPage(type: 'lost')));
-      await tester.enterText(find.widgetWithText(TextFormField, 'Item name *'), 'Blue umbrella');
-      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Post'));
-      await tester.tap(find.widgetWithText(FilledButton, 'Post'));
+      final api = ApiClient(client: MockClient((r) async => http.Response(jsonEncode({'error': 'Server error'}), 500)));
+      await tester.pumpWidget(host(api, const PostListingPage(type: 'found')));
       await tester.pumpAndSettle();
-      expect(sent.method, 'POST');
-      expect(sent.url.path, '/api/v1/listings');
-      expect(sent.body, contains('Blue umbrella'));
-      expect(sent.body, contains('name="type"'));
-      expect(sent.body, contains('lost'));
-      expect(sent.body, isNot(contains('filename=')));            // no photo
+      expect(find.text('Try again'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextFormField, 'Item name *'), 'Hat');
+      await tester.enterText(find.widgetWithText(TextFormField, 'Specific Location *'), 'Thamel');
+      await tester.tap(find.widgetWithText(FilledButton, 'Post Item'));
+      await tester.pumpAndSettle();
+      expect(find.text('Please choose the district'), findsOneWidget);
+      expect(find.text('Email'), findsNothing);
+    });
+
+    testWidgets('editing an older listing keeps its location and photo unless they are changed', (tester) async {
+      tall(tester);
+      final sent = <String>[];
+      final old = {...listingJson(owner: true), 'thumbUrl': 'https://example.com/t.webp', 'imageUrl': 'https://example.com/i.webp'};
+      old['location'] = <String, dynamic>{...old['location'] as Map<String, dynamic>, 'districtId': 11};
+      final api = ApiClient(client: MockClient((r) async {
+        if (r.method == 'PATCH') sent.add(r.body);
+        if (r.url.path.endsWith('/auth/login')) return http.Response(jsonEncode({'accessToken': 'a', 'refreshToken': 'r', 'user': {'id': 'u', 'email': 'a@example.com', 'displayName': 'Anu', 'role': 'user'}}), 200);
+        if (r.url.path.endsWith('/locations')) return http.Response(jsonEncode({'items': [{'id': 11, 'kind': 'district', 'name': 'Kathmandu'}]}), 200);
+        if (r.url.path.endsWith('/match')) return http.Response(jsonEncode({'sample': {'key': 'wallet', 'name': 'Wallet', 'url': '/samples/wallet.webp'}}), 200);
+        return http.Response(jsonEncode({'listing': old}), 200);
+      }));
+      Future<void> save(Future<void> Function() change) async {
+        await tester.pumpWidget(const SizedBox()); // start afresh
+        await tester.pumpWidget(host(api, PostListingPage(key: UniqueKey(), type: 'lost', existing: Listing.fromJson(old))));
+        await tester.pumpAndSettle();
+        final context = tester.element(find.byType(PostListingPage));
+        await context.read<AuthState>().login('a@example.com', 'password123');
+        expect(find.text('Kathmandu'), findsOneWidget);
+        expect(find.text('Thamel'), findsOneWidget);
+        expect(find.text('SAMPLE'), findsNothing); // it has a real photo
+        await change();
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Save changes'));
+        await tester.pump(const Duration(seconds: 1));
+      }
+
+      FlutterSecureStorage.setMockInitialValues({});
+      await save(() => tester.enterText(find.widgetWithText(TextFormField, 'Item name *'), 'Old wallet'));
+      expect(sent.single, contains('Old wallet'));
+      for (final f in ['districtId', 'customPlace', 'useSample', 'removeImage']) {
+        expect(sent.single, isNot(contains(f)));
+      }
+      await save(() async {
+        await tester.enterText(find.widgetWithText(TextFormField, 'Specific Location *'), 'Behind the school');
+        await tester.tap(find.text('Remove photo'));
+      });
+      for (final f in ['districtId', 'Behind the school', 'useSample', 'removeImage']) {
+        expect(sent.last, contains(f));
+      }
     });
 
     testWidgets('phone contact requires a valid number; message-only does not ask for one', (tester) async {
@@ -189,17 +234,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Phone number *'), findsOneWidget);
       await tester.enterText(find.widgetWithText(TextFormField, 'Item name *'), 'Keys');
-      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Post'));
-      await tester.tap(find.widgetWithText(FilledButton, 'Post'));
+      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Post Item'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Post Item'));
       await tester.pump();
       expect(find.text('Enter a valid phone number'), findsOneWidget);
     });
 
-    testWidgets('location, date and photo are marked optional', (tester) async {
+    testWidgets('only two location fields; date and photo are optional', (tester) async {
       tall(tester);
       final api = ApiClient(client: MockClient((r) async => http.Response('{}', 200)));
       await tester.pumpWidget(host(api, const PostListingPage(type: 'found')));
-      expect(find.text('Location (optional)'), findsOneWidget);
+      expect(find.text('District *'), findsOneWidget);
+      expect(find.text('Specific Location *'), findsOneWidget);
+      expect(find.textContaining(RegExp('Province|Municipality')), findsNothing);
       expect(find.text('Date found (optional)'), findsOneWidget);
       expect(find.text('Photo (optional)'), findsNothing); // photo buttons are plain actions, never required
       expect(find.text('Gallery'), findsOneWidget);
