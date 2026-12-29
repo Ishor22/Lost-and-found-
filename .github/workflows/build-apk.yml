@@ -5,7 +5,9 @@ name: Build APK
 on:
   push:
     branches: [main, 'claude/**']
-    tags: ['v*']
+    tags: ['v*'] # always built; the paths below only count for branches
+    # Website changes must not replace the APK people download: every debug build has another signature.
+    paths: ['app/**']
   pull_request:
   workflow_dispatch:
     inputs:

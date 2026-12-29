@@ -143,3 +143,14 @@ textarea{min-height:90px;resize:vertical}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 .gap{margin-top:10px}.space{height:16px}.btn.far{margin-top:20px}.center.tight{padding-bottom:20px}
 .notice a{color:inherit;text-decoration:underline}
+
+/* Download App (download.html) */
+.get{flex:1;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:28px 72px;width:100%;max-width:1000px;margin:0 auto;padding:28px 20px 40px;text-align:center}
+.get .intro{flex:0 1 400px;min-width:0}.get .intro>img{display:block;margin:0 auto 16px}
+.get h2{margin:0 0 8px;font-size:28px;line-height:1.2}.get p{margin:0 0 20px}
+.get .btn{width:100%;font-size:18px;min-height:58px}
+.get .facts{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 16px;margin:18px 0 12px}
+.get .android{padding:4px 12px;border-radius:99px;background:var(--badge);color:var(--green-dark);font-size:14px;font-weight:700}
+.get .intro .hint{margin:0;color:var(--muted);font-size:14px}
+.get .scan{flex:0 1 340px;padding:20px;border:1px solid var(--line);border-radius:20px;box-shadow:0 1px 6px #00000014}
+.get .scan img{display:block;width:100%;max-width:300px;height:auto;margin:0 auto}.get .scan p{margin:10px 0 0;font-weight:700}

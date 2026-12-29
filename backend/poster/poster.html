@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Found &amp; Lost poster</title>
+<style>
+/* Nothing touches the paper edge, so office and shop printers do not cut anything off. */
+@font-face{font-family:Roboto;font-weight:100 900;src:url(../public/fonts/roboto.woff2) format('woff2')}
+@page{size:210mm 297mm;margin:0}
+*{box-sizing:border-box;margin:0}
+body{width:210mm;height:297mm;padding:12mm;overflow:hidden;font-family:Roboto;color:#111613;background:#fff;text-align:center;-webkit-print-color-adjust:exact}
+.frame{height:100%;display:flex;flex-direction:column;border:1.2mm solid #028536;border-radius:9mm;overflow:hidden;background:#028536}
+header{padding:10mm 8mm 11mm;background:#028536;color:#fff}
+.brand{display:flex;align-items:center;justify-content:center;gap:5mm;font-size:39pt;font-weight:800;letter-spacing:.5pt}
+.brand svg{width:19mm;height:19mm}
+h1{margin-top:7mm;font-size:29pt;line-height:1.1;font-weight:700}
+main{flex:1;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;padding:3mm 10mm}
+.qr{width:130mm;height:130mm;display:block}
+.scan{font-size:33pt;line-height:1;font-weight:800;color:#026b2d}
+.android{display:inline-block;padding:2.2mm 8mm;border-radius:99mm;background:#daf6e1;color:#026b2d;font-size:18pt;font-weight:700}
+footer{background:#fff;padding:0 12mm 9mm;font-size:17pt;line-height:1.35;font-weight:500}
+</style>
+</head>
+<body><div class="frame">
+<header>
+  <div class="brand"><svg viewBox="0 0 24 24"><path d="M12 .7l9.8 5.7v11.2L12 23.3l-9.8-5.7V6.4z" fill="#fff"/><path d="M2.2 6.4 12 12l9.8-5.6M12 12v11.3M7.1 3.5l9.8 5.7v3.6" fill="none" stroke="#028536" stroke-width="1.3" stroke-linecap="round"/></svg>FOUND &amp; LOST</div>
+  <h1>DOWNLOAD OUR ANDROID APP</h1>
+</header>
+<main>
+  <img class="qr" src="../public/download-qr.svg" alt="QR code">
+  <p class="scan">SCAN TO DOWNLOAD</p>
+  <p class="android">Available for Android</p>
+</main>
+<footer>Find lost items. Report found items.<br>Help reunite people with their belongings.</footer>
+</div></body>
+</html>

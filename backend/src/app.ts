@@ -9,6 +9,7 @@ import { listingsRouter } from './routes/listings';
 import { locationsRouter } from './routes/locations';
 import { notificationsRouter } from './routes/notifications';
 import { samplesRouter } from './routes/samples';
+import { appRelease } from './appRelease';
 import { errorHandler } from './lib/http';
 import { localUploadDir } from './lib/storage';
 import { query } from './db';
@@ -40,6 +41,10 @@ export function createApp() {
   api.use('/notifications', notificationsRouter);
   api.use('/admin', adminRouter);
   app.use('/api/v1', api);
+
+  // Always the current Android app. Printed QR codes lead to /download, so both addresses must stay.
+  app.get('/download/apk', (_req, res) => { res.set('Cache-Control', 'no-store').redirect(302, appRelease.apkUrl); });
+  app.get('/download', (_req, res) => { res.sendFile(path.resolve(__dirname, '..', 'public', 'download.html')); }); // on Vercel: vercel.json
 
   if (localUploadDir) app.use('/uploads', express.static(localUploadDir, { maxAge: '365d', immutable: true, index: false }));
   // Website + admin dashboard. On Vercel these are served by the CDN straight from public/;

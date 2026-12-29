@@ -2,6 +2,9 @@ import type { Server } from 'http';
 import { chromium, type Browser, type Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
+import jsQR from 'jsqr';
+import sharp from 'sharp';
+import { appRelease } from '../src/appRelease';
 import { query } from '../src/db';
 import { seedDemoListings } from '../src/lib/demo';
 import { districtNo, loc, newAdmin, newUser, png, pool, post, resetDb } from './helpers';
@@ -47,10 +50,28 @@ describe('website', () => {
     expect(await cards(p).locator('.pill').count()).toBe(0); // no area chosen: no distance
     expect(await p.locator('.pic img').first().evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
   });
-  it('side menu has only Found Item and Lost Item, and leads to the lost page with the same layout', async () => {
+  it('Download App opens a public page with the version, the APK button and the QR code', async () => {
+    for (const viewport of [{ width: 320, height: 568 }, MOBILE, DESKTOP]) {
+      const p = await open('', viewport);
+      await p.locator('#menuBtn').click(); await p.locator('#drawer').getByText('Download App').click();
+      await p.getByRole('heading', { name: 'Download Found & Lost App' }).waitFor();
+      expect(new URL(p.url()).pathname).toBe('/download');
+      expect(await p.locator('#version').textContent()).toBe(appRelease.version);
+      const button = p.getByRole('link', { name: 'Download APK' });
+      expect(await button.getAttribute('href')).toBe('/download/apk');
+      const box = (await button.boundingBox())!; expect(box.y + box.height).toBeLessThan(viewport.height); // seen without scrolling
+      expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+      const qr = p.getByAltText('QR code'); expect(await qr.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+      const shot = await sharp(await qr.screenshot()).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+      expect(jsQR(new Uint8ClampedArray(shot.data), shot.info.width, shot.info.height)?.data).toBe('https://found-and-lost-red.vercel.app/download');
+      await p.getByRole('link', { name: 'Back to Found & Lost' }).click(); await p.waitForFunction(() => document.querySelector('.band h2')?.textContent === 'Found Items');
+      await p.context().close();
+    }
+  });
+  it('side menu has Found Item, Lost Item and Download App, and leads to the lost page with the same layout', async () => {
     const p = await open();
     await p.locator('#menuBtn').click();
-    expect(await p.locator('#drawer a').allTextContents()).toEqual(['Found Item', 'Lost Item']);
+    expect(await p.locator('#drawer a').allTextContents()).toEqual(['Found Item', 'Lost Item', 'Download App']);
     await p.locator('#drawer a').nth(1).click();
     await p.waitForFunction(() => document.querySelector('.band h2')?.textContent === 'Lost Items');
     await p.waitForFunction(() => document.querySelectorAll('.home-list .item').length === 10);
@@ -300,7 +321,7 @@ describe('website', () => {
       await p.locator('#acct').click(); await p.getByText('Log in or create account').click();
       await signIn(p, u.email); await h2(p, 'Found Items');
       await p.locator('#menuBtn').click();
-      expect(await p.locator('#drawer .dl a').allTextContents()).toEqual(['Found Item', 'Lost Item']);
+      expect(await p.locator('#drawer .dl a').allTextContents()).toEqual(['Found Item', 'Lost Item', 'Download App']);
       await p.keyboard.press('Escape'); await p.locator('#acct').click(); await p.getByText('My listings').waitFor();
       expect(await p.getByText('Admin view').count()).toBe(0);
       await p.goto(base + '/#/admin/users'); await h2(p, 'Found Items'); // typed address: not for normal users
@@ -372,7 +393,7 @@ describe('website', () => {
       }));
       expect(await look(p)).toEqual(await look(site));
       await p.locator('#menuBtn').click();
-      expect(await p.locator('#drawer .dl a').allTextContents()).toEqual(['Overview', 'Found Listings', 'Lost Listings', 'Demo Listings', 'Users', 'Reports', 'User view', 'Logout']);
+      expect(await p.locator('#drawer .dl a').allTextContents()).toEqual(['Overview', 'Found Listings', 'Lost Listings', 'Demo Listings', 'Users', 'Reports', 'User view', 'Download App', 'Logout']);
     });
     it('finds a listing, shows its photo and details, and hides, closes and deletes it', async () => {
       const u = await newUser('Seller');

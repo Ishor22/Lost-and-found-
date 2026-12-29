@@ -6,6 +6,8 @@
   "functions": { "api/index.ts": { "maxDuration": 30, "includeFiles": "migrations/**" } },
   "rewrites": [
     { "source": "/api/:path*", "destination": "/api/index" },
+    { "source": "/download", "destination": "/download.html" },
+    { "source": "/download/apk", "destination": "/api/index" },
     { "source": "/health", "destination": "/api/index" }
   ],
   "headers": [

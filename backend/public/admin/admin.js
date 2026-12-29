@@ -53,6 +53,7 @@ function adminFrame(path, title) {
   const link = ([k, label, ic]) => el('a', { href: '#/admin/' + k, 'aria-current': k === section ? 'page' : null }, icon(k === 'found' && k !== section ? 'cubeOutline' : ic), label, k === section ? icon('check', 'tick') : null);
   drawDrawer('Admin Panel', [...MENU.map(link),
     el('a', { href: '#/found', onclick: () => switchView('user') }, icon('account'), 'User view'),
+    downloadLink(),
     el('a', { href: '#/logout' }, icon('logout'), 'Logout')]);
   const tab = (k, label, kids) => el('a', { href: '#/admin/' + k, 'aria-current': k === section ? 'page' : null }, kids(k === section, label));
   $('#fab').hidden = true;

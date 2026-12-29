@@ -22,6 +22,7 @@ Automated = runs in CI on every push (`backend/test`, `app/test`). Manual = must
 | 16 | Demo listings (labels, no contact, not counted, single and bulk removal, real listings untouched) and first-time production setup | Automated `demo.test.ts` | Automated |
 | 17 | Select Area, + button, Message and Call | Automated `website.test.ts`, `api.test.ts`, `app/test/area_post_contact_test.dart`; **camera, dialer and keyboard on a real phone are manual** | Both |
 | 18 | District + specific location, posting before login (cancel, log in, register, ended session, double tap), sample pictures | Automated `api.test.ts`, `website.test.ts`, `app/test/area_post_contact_test.dart`, `api_and_screens_test.dart` | Automated |
+| 19 | Download App page, QR code (decoded), version, APK redirect | Automated `website.test.ts`, `api.test.ts`; **installing on a phone is manual** | Both |
 
 ## Manual device checklist
 - [ ] Fresh install → lists load without login; drawer shows only *Found Item* and *Lost Item*.

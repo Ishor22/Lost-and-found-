@@ -101,7 +101,8 @@ function drawChrome(type) {
   drawDrawer('Find. Return. Be Helpful.', [
     link('found', 'Found Item', (on, l) => [icon(on ? 'cube' : 'cubeOutline'), l, on ? icon('check', 'tick') : null]),
     link('lost', 'Lost Item', (on, l) => [icon('search'), l, on ? icon('check', 'tick') : null]),
-    isAdmin() ? el('a', { href: '#/admin/overview', onclick: () => switchView('admin') }, icon('shield'), 'Admin view') : null]);
+    isAdmin() ? el('a', { href: '#/admin/overview', onclick: () => switchView('admin') }, icon('shield'), 'Admin view') : null,
+    downloadLink()]);
 }
 /** The green + button: opens the form that belongs to the open list, also for signed-out visitors. */
 function drawFab(type) {

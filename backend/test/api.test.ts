@@ -3,6 +3,7 @@ import { query } from '../src/db';
 import fs from 'fs';
 import path from 'path';
 import { matchSample } from '../src/lib/samples';
+import { appRelease } from '../src/appRelease';
 import { samples } from '../src/samples';
 import { api, districtNo, loc, newAdmin, newUser, pool, png, post, resetDb } from './helpers';
 
@@ -178,6 +179,19 @@ describe('location sorting and distance (no GPS)', () => {
     expect(await count(`districtId=${await loc('Kathmandu')}&category=mobile_phones`)).toBe(1);
     expect(await count(`districtId=${await loc('Kaski')}&category=mobile_phones`)).toBe(0);
     expect(await count('q=100%25')).toBe(0); // LIKE wildcards are escaped
+  });
+});
+
+describe('Android app download', () => {
+  it('needs no login and always leads to the current APK', async () => {
+    const r = await api().get('/download/apk'); expect(r.status).toBe(302); expect(r.headers.location).toBe(appRelease.apkUrl);
+    expect(r.headers['cache-control']).toBe('no-store'); expect(appRelease.apkUrl).toMatch(/^https:.*\.apk$/);
+    expect((await api().get('/download')).text).toContain('Download APK');
+  });
+  it('page, server and app agree on the version', () => {
+    const read = (f: string) => fs.readFileSync(path.resolve(__dirname, '..', f), 'utf8');
+    expect(read('public/download.html')).toContain(`<b id="version">${appRelease.version}</b>`);
+    expect(read('../app/pubspec.yaml')).toMatch(new RegExp(`^version: ${appRelease.version.replaceAll('.', '\\.')}\\+`, 'm'));
   });
 });
 
