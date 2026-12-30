@@ -42,7 +42,7 @@ For later updates raise `version:` in `app/pubspec.yaml`; the number after `+` m
 - [ ] Developer account and identity verification done
 - [ ] Create app: name **Found & Lost**, language English, App, Free. Package name: `np.foundlost.found_and_lost`
 - [ ] Store listing: texts from `store-description.txt`, `play-store-icon-512.png`, `play-store-feature-graphic-1024x500.png`, screenshots
-- [ ] Contact email: your choice of **public** support email (the privacy policy tells users to use it, so read it)
+- [ ] Contact email (Store settings → Store listing contact details): **Baaghchal0@gmail.com**. The website tells users to write there, so read it
 - [ ] Website: https://found-and-lost-red.vercel.app
 - [ ] Privacy policy: https://found-and-lost-red.vercel.app/privacy-policy
 - [ ] Ads: **No** (no advertising library in the app)

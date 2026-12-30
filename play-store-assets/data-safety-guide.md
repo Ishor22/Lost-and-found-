@@ -10,7 +10,7 @@ Based on the source code of version 1.4.0. Read each answer before you enter it:
 | Is all collected data encrypted in transit? | **Yes** | The app uses `https://found-and-lost-red.vercel.app` (`app/lib/config.dart`); release builds do not allow unencrypted traffic |
 | Account creation methods | **Username and password** (email + password) | `backend/src/routes/auth.ts` |
 | Account deletion URL | `https://found-and-lost-red.vercel.app/delete-account` | Page and in-app screen call `POST /auth/delete-account` |
-| Can users ask for some data to be deleted without deleting the account? | **Yes** (optional question) | Users can delete listings; other requests by email |
+| Can users ask for some data to be deleted without deleting the account? | **Yes** (optional question) | Users can delete listings; other requests by email to Baaghchal0@gmail.com |
 
 ## Data types to tick
 

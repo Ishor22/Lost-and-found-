@@ -85,4 +85,4 @@ If this policy changes, we publish the new version on this page with a new date.
 
 ## Contact
 
-For privacy questions or requests, write to the developer email address shown on the Found & Lost page in Google Play.
+For support, privacy questions or requests, email [Baaghchal0@gmail.com](mailto:Baaghchal0@gmail.com).

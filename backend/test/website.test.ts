@@ -75,6 +75,7 @@ describe('website', () => {
     for (const path of ['/privacy-policy', '/terms', '/delete-account']) {
       await p.goto(base + path); await p.locator('.doc h2').first().waitFor();
       expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), path).toBe(0);
+      expect(await p.locator('a[href="mailto:Baaghchal0@gmail.com"]').first().textContent(), path).toBe('Baaghchal0@gmail.com');
     }
     const u = await newUser('Leaving');
     const form = p.locator('#form'), button = p.getByRole('button', { name: 'Delete my account' });

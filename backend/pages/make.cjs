@@ -25,6 +25,7 @@ function page(title, body) {
   <main class="doc">
 ${body}
   <p class="legal"><a href="/privacy-policy">Privacy Policy</a> · <a href="/terms">Terms of Use</a> · <a href="/delete-account">Delete account</a></p>
+  <p class="legal">Support: <a href="mailto:Baaghchal0@gmail.com">Baaghchal0@gmail.com</a></p>
   </main>
 </body>
 </html>

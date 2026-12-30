@@ -8,7 +8,7 @@
 
 **On the web (no app needed):** open the link above → enter email and password → tick the box → **Delete my account**.
 
-**Forgot the password:** the page asks the user to write from the account's email address to the developer email on Google Play. The app has no password reset, so such requests are yours to handle: check that the email comes from the account's address, then delete the account.
+**Forgot the password:** the page asks the user to email Baaghchal0@gmail.com from the account's email address. The app has no password reset, so such requests are yours to handle: check that the email comes from the account's address, then delete the account.
 
 ## What is deleted (immediately)
 

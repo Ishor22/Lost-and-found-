@@ -33,6 +33,10 @@ Your content stays yours. You allow us to store and show it so the service can w
 
 The service is provided as it is. As far as the law allows, we are not responsible for losses from dealings between users.
 
+## Contact
+
+For support or questions about these terms, email [Baaghchal0@gmail.com](mailto:Baaghchal0@gmail.com).
+
 ## Privacy
 
 The [Privacy Policy](https://found-and-lost-red.vercel.app/privacy-policy) explains what happens to your information.
