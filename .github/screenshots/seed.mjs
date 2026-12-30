@@ -21,7 +21,7 @@ await post(sita, 'found', 'Umbrella', 'Bhaktapur', 'Durbar Square gate', 'Black 
 await post(ramesh, 'found', 'Mobile phone', 'Kaski', 'Lakeside, near the park', 'Found switched off. Tell me the lock screen picture.');
 await post(ramesh, 'found', 'Bunch of keys', 'Lalitpur', 'Pulchowk, near the campus', 'Three keys on a red key ring.');
 await post(sita, 'found', 'Backpack', 'Kathmandu', 'Thamel, near the bakery', 'Green backpack with a water bottle.');
-const wallet = await post(sita, 'found', 'Black wallet', 'Kathmandu', 'New Road, near the clock tower', 'Leather wallet. Tell me what is inside to claim it.', { contactPref: 'both', showPhone: 'true', phone: '9800000000' });
+const wallet = await post(sita, 'found', 'Black wallet', 'Kathmandu', 'New Road, near the clock tower', 'Leather wallet. Tell me what is inside to claim it.', { contactPreference: 'both', showPhone: 'true', phone: '9800000000' });
 const chat = (await call(`/listings/${wallet.id}/conversations`, { token: ramesh, json: { body: 'Hello, I think this is my wallet. I lost it on New Road yesterday.' } })).conversationId;
 await call(`/conversations/${chat}/messages`, { token: sita, json: { body: 'Hi! Can you tell me what colour the card inside is?' } });
 await call(`/conversations/${chat}/messages`, { token: ramesh, json: { body: 'It is a blue library card with my name on it.' } });
