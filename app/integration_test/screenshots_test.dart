@@ -1,4 +1,5 @@
 // Google Play screenshots. Needs the made-up data of .github/screenshots/seed.mjs; see screenshots.yml.
+import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,8 +34,9 @@ void main() {
     Future<void> shot(String name) async {
       FocusManager.instance.primaryFocus?.unfocus();
       await wait(3000); // pictures loaded, animations finished
+      // Outside the test's zone, so the line reaches the device log at once: run.sh captures the screen then.
       // ignore: avoid_print
-      print('SHOT:$name');
+      Zone.root.run(() => print('SHOT:$name'));
       await wait(5000);
     }
 
