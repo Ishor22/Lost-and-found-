@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import '../theme.dart';
 import 'cube_icon.dart';
+import 'legal_links.dart';
 
 // The page frame shared by the user view and the admin view, so both always look the same.
 
@@ -64,14 +65,17 @@ class AppDrawer extends StatelessWidget {
             Divider(height: 1, indent: 20, endIndent: 20, color: AppColors.border),
             SafeArea(
               top: false,
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+              child: Column(children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(24, 20, 24, 4),
                 child: Row(children: [
                   Icon(Icons.favorite, color: AppColors.green, size: 22),
                   SizedBox(width: 14),
                   Expanded(child: Text('Powered by Found & Lost', style: TextStyle(fontSize: 14, color: AppColors.text))),
                 ]),
               ),
+              LegalLinks(),
+              ]),
             ),
           ]),
         ),

@@ -7,9 +7,11 @@ import '../state/notifications_state.dart';
 import '../theme.dart';
 import '../utils.dart';
 import '../widgets/cube_icon.dart';
+import '../widgets/legal_links.dart';
 import '../widgets/listing_card.dart';
 import 'auth_page.dart';
 import 'conversations_page.dart';
+import 'delete_account_page.dart';
 import 'listing_detail_page.dart';
 import 'notifications_page.dart';
 import 'post_listing_page.dart';
@@ -76,6 +78,8 @@ class _AccountPageState extends State<AccountPage> {
               ),
               const Padding(padding: EdgeInsets.symmetric(vertical: 20), child: Divider(color: AppColors.border)),
               _postButtons(),
+              const SizedBox(height: 12),
+              const LegalLinks(),
             ]),
           ),
         ),
@@ -143,6 +147,13 @@ class _AccountPageState extends State<AccountPage> {
               if (context.mounted) Navigator.of(context).pop();
             },
           ),
+          if (!u.isAdmin)
+            TextButton(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DeleteAccountPage())),
+              style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+              child: const Text('Delete account'),
+            ),
+          const LegalLinks(),
         ]),
       ),
     );

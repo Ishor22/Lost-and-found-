@@ -68,11 +68,28 @@ describe('website', () => {
       await p.context().close();
     }
   });
+  it('privacy, terms and account deletion are public, and an account can be deleted there', async () => {
+    const p = await open('', { width: 320, height: 568 });
+    await p.locator('#menuBtn').click(); await p.locator('#drawer').getByText('Privacy Policy').click();
+    await p.getByRole('heading', { name: 'Found & Lost Privacy Policy' }).waitFor();
+    for (const path of ['/privacy-policy', '/terms', '/delete-account']) {
+      await p.goto(base + path); await p.locator('.doc h2').first().waitFor();
+      expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), path).toBe(0);
+    }
+    const u = await newUser('Leaving');
+    const form = p.locator('#form'), button = p.getByRole('button', { name: 'Delete my account' });
+    await form.getByLabel('Email').fill(u.email); await form.getByLabel('Password').fill('password123');
+    await button.click(); await p.getByText('Please tick the box').waitFor();
+    await p.getByRole('checkbox').check(); await form.getByLabel('Password').fill('wrong-password'); await button.click(); await p.getByText('Incorrect email or password').waitFor();
+    await form.getByLabel('Password').fill('password123'); await button.click(); await p.getByText('have been deleted').waitFor();
+    expect(await query('SELECT 1 FROM users WHERE id = $1', [u.id])).toHaveLength(0);
+    await p.context().close();
+  });
   it('side menu has Found Item, Lost Item and Download App, and leads to the lost page with the same layout', async () => {
     const p = await open();
     await p.locator('#menuBtn').click();
-    expect(await p.locator('#drawer a').allTextContents()).toEqual(['Found Item', 'Lost Item', 'Download App']);
-    await p.locator('#drawer a').nth(1).click();
+    expect(await p.locator('#drawer .dl a').allTextContents()).toEqual(['Found Item', 'Lost Item', 'Download App']);
+    await p.locator('#drawer .dl a').nth(1).click();
     await p.waitForFunction(() => document.querySelector('.band h2')?.textContent === 'Lost Items');
     await p.waitForFunction(() => document.querySelectorAll('.home-list .item').length === 10);
     expect(await p.locator('#drawer').isHidden()).toBe(true);
@@ -233,7 +250,9 @@ describe('website', () => {
       await p.locator('.photo-field .sample').waitFor();
       await p.getByRole('button', { name: 'Post Item' }).click(); await barTitle(p, 'Log in');
       await p.getByText('New here? Create an account').click(); await p.getByLabel('Your name').fill('Newcomer');
-      await signIn(p, 'newcomer@example.com');
+      await p.locator('main input[type=email]').fill('newcomer@example.com'); await p.locator('main input[type=password]').fill('password123');
+      await p.locator('main form button').click(); await p.getByText('Please accept the Terms of Use').waitFor();
+      await p.getByRole('checkbox').check(); await p.locator('main form button').click();
       const c = cards(p).filter({ hasText: 'Kept wallet' }); await c.waitFor(); expect(await p.locator('.band h2').textContent()).toBe('Found Items');
       expect(await c.locator('.sample').textContent()).toBe('SAMPLE'); expect(await c.locator('img').getAttribute('src')).toBe('/samples/wallet.webp');
       const rows = await saved('Kept wallet'); expect(rows).toHaveLength(1); expect(rows[0]).toMatchObject({ type: 'found', image_key: 'sample:wallet', district: 'Lalitpur' });

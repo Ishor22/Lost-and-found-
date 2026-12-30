@@ -1,0 +1,68 @@
+name: Store screenshots
+
+# Runs the app on an Android emulator against a throwaway local backend with made-up items (never production),
+# takes the Google Play screenshots and commits them to play-store-assets/screenshots.
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['.github/workflows/screenshots.yml', '.github/screenshots/**', 'app/integration_test/**']
+  workflow_dispatch:
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: shots }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/shots
+      JWT_SECRET: throwaway-secret-for-screenshots-only-0123456789
+      PORT: '8080'
+      PUBLIC_BASE_URL: http://10.0.2.2:8080
+      AUTH_RATE_LIMIT: '1000'
+      POST_RATE_LIMIT: '1000'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: backend/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '3.50.3', channel: stable, cache: true }
+      - name: Start a local backend with made-up items
+        run: |
+          cd backend && npm ci && npm run migrate && npm run seed:locations
+          nohup npx tsx src/server.ts > /tmp/server.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:8080/health && break; sleep 2; done
+          node ../.github/screenshots/seed.mjs
+      - name: Allow the emulator to use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - run: cd app && flutter pub get
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: bash .github/screenshots/run.sh
+      - name: Commit the screenshots
+        run: |
+          pip install -q pillow
+          python3 -c "
+          import glob; from PIL import Image
+          for f in glob.glob('play-store-assets/screenshots/*.png'): Image.open(f).convert('RGB').save(f, optimize=True)"
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add play-store-assets/screenshots
+          git diff --cached --quiet || (git commit -m "Store screenshots from the Android emulator" && git pull --rebase && git push)
+      - if: failure()
+        run: cat /tmp/server.log | tail -40

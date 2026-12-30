@@ -1,13 +1,13 @@
 name: Build APK
 
 # - Every push/PR: debug-signed APK (installable for testing only; NOT a release build).
-# - Tag v* or manual run: signed RELEASE APK. Requires the repository secrets listed in README.md.
+# - Tag v* or manual run: signed RELEASE app bundle (Google Play) and APK. Requires the repository secrets listed in README.md.
 on:
   push:
     branches: [main, 'claude/**']
     tags: ['v*'] # always built; the paths below only count for branches
     # Website changes must not replace the APK people download: every debug build has another signature.
-    paths: ['app/**']
+    paths: ['app/**', '!app/integration_test/**']
   pull_request:
   workflow_dispatch:
     inputs:
@@ -28,6 +28,17 @@ jobs:
         with: { distribution: temurin, java-version: '17' }
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '3.50.3', channel: stable, cache: true }
+      # Shows (without any value) whether the permanent signing key is set up for release builds.
+      - name: Release signing status
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KSP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KP: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          m=""
+          for p in KS:ANDROID_KEYSTORE_BASE64 KSP:ANDROID_KEYSTORE_PASSWORD KA:ANDROID_KEY_ALIAS KP:ANDROID_KEY_PASSWORD; do v=${p%%:*}; [ -n "${!v}" ] || m="$m ${p#*:}"; done
+          echo "::notice title=Release signing::${m:+missing secrets:$m}${m:-all four signing secrets are set}"
       - name: Build debug APK
         working-directory: app
         run: |
@@ -104,22 +115,31 @@ jobs:
           flutter analyze
           flutter test
 
-      - name: Build signed release APK
+      # Version name and code come from app/pubspec.yaml. Google Play needs a higher code (after the +) for every upload.
+      - name: Build signed app bundle and APK
         working-directory: app
         run: |
-          flutter build apk --release \
-            --build-number=${{ github.run_number }} \
-            --dart-define=API_BASE_URL=${{ vars.API_BASE_URL || 'https://found-and-lost-red.vercel.app' }}
+          API=${{ vars.API_BASE_URL || 'https://found-and-lost-red.vercel.app' }}
+          flutter build appbundle --release --dart-define=API_BASE_URL=$API
+          flutter build apk --release --dart-define=API_BASE_URL=$API
 
-      - name: Verify APK signature and manifest
+      - name: Verify signature, version, target and permissions
         run: |
           APK=app/build/app/outputs/flutter-apk/app-release.apk
+          AAB=app/build/app/outputs/bundle/release/app-release.aab
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --verbose --print-certs "$APK"
-          "$BT/aapt" dump badging "$APK" | grep -E "package:|application-label:"
+          jarsigner -verify "$AAB" | grep -q "jar verified"
+          keytool -printcert -jarfile "$AAB" | grep -E "Owner|SHA256:"
+          if keytool -printcert -jarfile "$AAB" | grep -q "Android Debug"; then echo "::error::Signed with a debug key"; exit 1; fi
+          "$BT/aapt" dump badging "$APK" | grep -E "^package:|targetSdkVersion|application-label:"
+          "$BT/aapt" dump badging "$APK" | grep -q "package: name='np.foundlost.found_and_lost'"
+          "$BT/aapt" dump badging "$APK" | grep -q "targetSdkVersion:'36'"
+          "$BT/aapt" dump permissions "$APK"
           # Privacy rule: the app must never request location permissions.
           if "$BT/aapt" dump permissions "$APK" | grep -Ei "LOCATION"; then echo "::error::Location permission found"; exit 1; fi
-          "$BT/aapt" dump permissions "$APK"
+          if "$BT/aapt" dump badging "$APK" | grep -q application-debuggable; then echo "::error::Debuggable release"; exit 1; fi
+          "$BT/zipalign" -c -P 16 4 "$APK"   # 16 KB memory pages, required by Google Play
 
       - name: Clean up secrets
         if: always()
@@ -127,11 +147,24 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: found-and-lost-release-apk
-          path: app/build/app/outputs/flutter-apk/app-release.apk
+          name: found-and-lost-release
+          path: |
+            app/build/app/outputs/bundle/release/app-release.aab
+            app/build/app/outputs/flutter-apk/app-release.apk
 
-      - name: Attach to GitHub release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Version
+        id: v
+        run: |
+          echo "tag=v$(sed -n 's/^version: *\([^+]*\)+.*/\1/p' app/pubspec.yaml)" >> "$GITHUB_OUTPUT"
+
+      # Download links on the repository's Releases page. Nothing is sent to Google Play.
+      - name: Publish release files
         uses: softprops/action-gh-release@v2
         with:
-          files: app/build/app/outputs/flutter-apk/app-release.apk
+          tag_name: ${{ steps.v.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Found & Lost ${{ steps.v.outputs.tag }} (signed release)
+          body: "app-release.aab is for Google Play. app-release.apk is for installing and testing."
+          files: |
+            app/build/app/outputs/bundle/release/app-release.aab
+            app/build/app/outputs/flutter-apk/app-release.apk

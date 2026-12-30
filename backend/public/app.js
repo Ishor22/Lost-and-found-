@@ -481,10 +481,14 @@ route(/^\/login$/, 'Log in', async (v) => {
   function draw() {
     const name = el('input', { autocomplete: 'name', placeholder: 'Your name' }), email = el('input', { type: 'email', autocomplete: 'email', required: true }), pw = el('input', { type: 'password', autocomplete: reg ? 'new-password' : 'current-password', required: true }), ph = el('input', { type: 'tel', placeholder: 'Optional' });
     const b = el('button', { class: 'btn primary block', type: 'submit' }, reg ? 'Create account' : 'Log in');
-    const form = el('form', { novalidate: true }, reg ? [el('label', {}, 'Your name'), name] : null, el('label', {}, 'Email'), email, el('label', {}, 'Password' + (reg ? ' (at least 8 characters)' : '')), pw, reg ? [el('label', {}, 'Phone (optional, only shown if you choose)'), ph] : null, err, b);
+    const agree = el('input', { type: 'checkbox' });
+    const terms = el('label', { class: 'agree' }, agree, el('span', {}, 'I agree to the ', el('a', { href: '/terms', target: '_blank' }, 'Terms of Use'), ' and the ', el('a', { href: '/privacy-policy', target: '_blank' }, 'Privacy Policy'), '.'));
+    const form = el('form', { novalidate: true }, reg ? [el('label', {}, 'Your name'), name] : null, el('label', {}, 'Email'), email, el('label', {}, 'Password' + (reg ? ' (at least 8 characters)' : '')), pw, reg ? [el('label', {}, 'Phone (optional, only shown if you choose)'), ph, terms] : null, err, b);
     tieLabels(form);
     form.addEventListener('submit', async (e) => {
-      e.preventDefault(); err.textContent = ''; b.disabled = true;
+      e.preventDefault(); err.textContent = '';
+      if (reg && !agree.checked) return (err.textContent = 'Please accept the Terms of Use and the Privacy Policy.');
+      b.disabled = true;
       try {
         const body = { email: email.value.trim(), password: pw.value };
         if (reg) { body.displayName = name.value.trim(); if (ph.value.trim()) body.phone = ph.value.trim(); }
@@ -524,7 +528,8 @@ route(/^\/account$/, 'My account', async (v) => {
     el('a', { class: 'link', href: '#/notifications' }, icon('bell'), 'Notifications', unread ? el('span', { class: 'pill end' }, unread) : icon('chevron', 'end')),
     el('a', { class: 'link', href: '#/messages' }, icon('chat'), 'Messages', icon('chevron', 'end')),
     el('h2', {}, 'My listings'), el('div', { class: 'list' }, j.items.length ? j.items.map((l) => card(l, { status: true })) : el('div', { class: 'center muted' }, 'You have not posted anything yet.')),
-    el('button', { class: 'btn block far', onclick: changePw }, 'Change password'), el('button', { class: 'btn block', onclick: logout }, 'Log out'));
+    el('button', { class: 'btn block far', onclick: changePw }, 'Change password'), el('button', { class: 'btn block', onclick: logout }, 'Log out'),
+    isAdmin() ? null : el('a', { class: 'btn block plain', href: '/delete-account' }, 'Delete account'), legalLinks());
 });
 
 route(/^\/logout$/, '', logout);

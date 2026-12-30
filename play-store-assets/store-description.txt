@@ -1,0 +1,36 @@
+APP NAME (max 30)
+Found & Lost
+
+SHORT DESCRIPTION (max 80)
+Post lost and found items in Nepal and help return them to their owners.
+
+FULL DESCRIPTION (max 4000)
+Lost something? Found something that is not yours? Found & Lost helps belongings get back to their owners in Nepal.
+
+BROWSE WITHOUT AN ACCOUNT
+• See Found Items and Lost Items
+• Search by name, choose a category, sort by newest
+• Filter by district and by a specific location such as a street or landmark
+
+POST A REPORT
+• Report a lost item or a found item
+• Add a photo, or use a sample picture
+• Choose the district and type the exact place yourself
+
+GET IN TOUCH
+• Send private messages about an item
+• Call the poster, when they have chosen to show their phone number
+• Get notifications about messages and possible matches
+
+STAY IN CONTROL
+• Edit or delete your listings and mark items as returned
+• Report listings or users, and block users
+• Delete your account and data at any time
+
+NO GPS
+The app never asks for your location. You enter places by hand.
+
+STAY SAFE
+Ask for proof of ownership before handing over an item. Meet in a public place and never send money to get something back.
+
+Found & Lost does not hold items and cannot guarantee that an item will be returned.

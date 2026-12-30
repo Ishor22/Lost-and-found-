@@ -7,6 +7,9 @@
   "rewrites": [
     { "source": "/api/:path*", "destination": "/api/index" },
     { "source": "/download", "destination": "/download.html" },
+    { "source": "/privacy-policy", "destination": "/privacy-policy.html" },
+    { "source": "/terms", "destination": "/terms.html" },
+    { "source": "/delete-account", "destination": "/delete-account.html" },
     { "source": "/download/apk", "destination": "/api/index" },
     { "source": "/health", "destination": "/api/index" }
   ],

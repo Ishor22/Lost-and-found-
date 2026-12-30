@@ -4,7 +4,8 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { rateLimit } from 'express-rate-limit';
 import { config } from '../config';
-import { query } from '../db';
+import { query, tx } from '../db';
+import { deleteImages } from '../lib/images';
 import { PgRateLimitStore } from '../lib/rateLimitStore';
 import { HttpError, requireAuth, signAccessToken, wrap } from '../lib/http';
 
@@ -96,4 +97,32 @@ authRouter.post('/change-password', requireAuth, authLimiter, wrap(async (req, r
   await query('UPDATE users SET password_hash = $2 WHERE id = $1', [req.user!.id, await bcrypt.hash(b.newPassword, BCRYPT_COST)]);
   await query('UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [req.user!.id]); // sign out other sessions
   res.json({ ...(await issueTokens(req.user!.id)) });
+}));
+
+/**
+ * Permanently deletes an account and everything that belongs to it. Asks for the email and password again,
+ * so the app and the public page /delete-account use the same request (also for suspended accounts).
+ * What goes is described on /privacy-policy: keep the two the same.
+ */
+authRouter.post('/delete-account', authLimiter, wrap(async (req, res) => {
+  const b = loginSchema.parse(req.body);
+  const [u] = await query('SELECT id, password_hash, role FROM users WHERE lower(email) = $1', [b.email]);
+  const ok = await bcrypt.compare(b.password, u?.password_hash ?? '$2a$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinvalidi');
+  // 400, not 401: a mistyped password must not look like an ended login to the app.
+  if (!u || !ok) throw new HttpError(400, 'Incorrect email or password', 'bad_credentials');
+  if (u.role === 'admin') throw new HttpError(403, 'Administrator accounts cannot be deleted here', 'admin_account');
+
+  const images = await tx(async (c) => {
+    await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [u.id]); // nothing new can be added meanwhile
+    const mine = (await c.query('SELECT id, image_key, thumb_key FROM listings WHERE owner_id = $1', [u.id])).rows;
+    const listingIds = mine.map((l) => l.id);
+    await c.query('DELETE FROM reports WHERE reporter_id = $1 OR target_id = $1 OR target_id = ANY($2::uuid[])', [u.id, listingIds]);
+    // Messages and notifications of these conversations go with them.
+    await c.query('DELETE FROM conversations WHERE owner_id = $1 OR initiator_id = $1 OR listing_id = ANY($2::uuid[])', [u.id, listingIds]);
+    await c.query('DELETE FROM listings WHERE owner_id = $1', [u.id]);
+    await c.query('DELETE FROM users WHERE id = $1', [u.id]); // sessions, blocks and notifications cascade
+    return mine.flatMap((l) => [l.image_key, l.thumb_key]);
+  });
+  await deleteImages(images);
+  res.status(204).end();
 }));

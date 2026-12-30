@@ -109,10 +109,11 @@ const longDate = (d) => new Date(d + 'T00:00').toLocaleDateString('en-US', { yea
 function zoomPhoto(l) { const z = el('dialog', { class: 'full', 'aria-label': 'Photo', onclick: () => z.close() }, el('img', { src: l.imageUrl, alt: l.title })); z.addEventListener('close', () => z.remove()); document.body.append(z); z.showModal(); }
 /** Menu item for everybody; its page (download.html) needs no login. */
 const downloadLink = () => el('a', { href: '/download' }, icon('download'), 'Download App');
+const legalLinks = () => el('p', { class: 'legal' }, el('a', { href: '/privacy-policy' }, 'Privacy Policy'), ' · ', el('a', { href: '/terms' }, 'Terms of Use'));
 /** Side menu: green header with the logo, links, footer. */
 function drawDrawer(tagline, links) {
   $('#drawer').replaceChildren(
     el('div', { class: 'dh' }, icon('cube'), el('strong', {}, 'FOUND & LOST'), el('span', {}, tagline)),
     el('div', { class: 'dl' }, links),
-    el('div', { class: 'df' }, icon('heart'), 'Powered by Found & Lost'));
+    el('div', { class: 'df' }, icon('heart'), 'Powered by Found & Lost', legalLinks()));
 }

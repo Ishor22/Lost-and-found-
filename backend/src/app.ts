@@ -46,6 +46,10 @@ export function createApp() {
   app.get('/download/apk', (_req, res) => { res.set('Cache-Control', 'no-store').redirect(302, appRelease.apkUrl); });
   app.get('/download', (_req, res) => { res.sendFile(path.resolve(__dirname, '..', 'public', 'download.html')); }); // on Vercel: vercel.json
 
+  for (const page of ['privacy-policy', 'terms', 'delete-account']) { // on Vercel: vercel.json
+    app.get('/' + page, (_req, res) => { res.sendFile(path.resolve(__dirname, '..', 'public', page + '.html')); });
+  }
+
   if (localUploadDir) app.use('/uploads', express.static(localUploadDir, { maxAge: '365d', immutable: true, index: false }));
   // Website + admin dashboard. On Vercel these are served by the CDN straight from public/;
   // this keeps local development and tests identical.

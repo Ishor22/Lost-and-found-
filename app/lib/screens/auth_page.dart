@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../state/auth_state.dart';
 import '../utils.dart';
+import '../widgets/legal_links.dart';
 
 class AuthPage extends StatefulWidget {
   const AuthPage({super.key, this.reason});
@@ -13,7 +14,7 @@ class AuthPage extends StatefulWidget {
 class _AuthPageState extends State<AuthPage> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController(), _email = TextEditingController(), _password = TextEditingController(), _phone = TextEditingController();
-  bool _register = false, _busy = false, _obscure = true;
+  bool _register = false, _busy = false, _obscure = true, _agreed = false;
   String? _error;
 
   @override
@@ -26,6 +27,7 @@ class _AuthPageState extends State<AuthPage> {
 
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
+    if (_register && !_agreed) return setState(() => _error = 'Please accept the Terms of Use and the Privacy Policy.');
     setState(() { _busy = true; _error = null; });
     final auth = context.read<AuthState>();
     try {
@@ -76,6 +78,15 @@ class _AuthPageState extends State<AuthPage> {
                   if (_register) ...[
                     const SizedBox(height: 12),
                     TextFormField(controller: _phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone (optional)', helperText: 'Only shown on a listing if you choose to')),
+                    const SizedBox(height: 8),
+                    CheckboxListTile(
+                      value: _agreed,
+                      onChanged: (v) => setState(() => _agreed = v == true),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('I agree to the Terms of Use and the Privacy Policy.', style: TextStyle(fontSize: 14)),
+                    ),
+                    const LegalLinks(),
                   ],
                   if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: TextStyle(color: t.colorScheme.error))),
                   const SizedBox(height: 20),

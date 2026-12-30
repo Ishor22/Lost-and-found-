@@ -236,6 +236,9 @@ void main() {
     await t.enterText(field('Email'), 'new@example.com');
     await t.enterText(field('Password'), 'password123');
     await tap(t, find.widgetWithText(FilledButton, 'Create account'));
+    expect(find.text('Please accept the Terms of Use and the Privacy Policy.'), findsOneWidget);
+    await tap(t, find.byType(CheckboxListTile));
+    await tap(t, find.widgetWithText(FilledButton, 'Create account'));
     expect(find.text('Your listing is live.'), findsOneWidget);
     expect(server.posts.single, containsPair('type', 'found'));
     expect(server.posts.single, containsPair('useSample', 'true'));

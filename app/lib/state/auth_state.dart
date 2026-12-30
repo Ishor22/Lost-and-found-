@@ -61,6 +61,11 @@ class AuthState extends ChangeNotifier {
   Future<void> register(String name, String email, String password, {String? phone, bool resume = false}) async => _finish(await api
       .post('/auth/register', {'displayName': name, 'email': email, 'password': password, if (phone != null && phone.isNotEmpty) 'phone': phone}), resume);
 
+  Future<void> deleteAccount(String password) async {
+    await api.post('/auth/delete-account', {'email': user!.email, 'password': password});
+    await logout();
+  }
+
   Future<void> logout() async {
     await api.clearTokens();
     user = null;

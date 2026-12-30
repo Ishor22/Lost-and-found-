@@ -3,6 +3,6 @@
  * for a new release change only this file and the version in public/download.html (the tests compare them).
  */
 export const appRelease = {
-  version: '1.3.1',
+  version: '1.4.0',
   apkUrl: 'https://github.com/Ishor22/Lost-and-found-/releases/download/debug-latest/app-debug.apk',
 };

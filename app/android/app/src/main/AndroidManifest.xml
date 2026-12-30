@@ -4,7 +4,8 @@
     <application
         android:label="Found &amp; Lost"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false">
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -39,6 +40,11 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- Privacy policy and terms open in the browser -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="https"/>
+        </intent>
         <!-- Needed to open the phone dialer (Call button) on Android 11+ -->
         <intent>
             <action android:name="android.intent.action.DIAL"/>

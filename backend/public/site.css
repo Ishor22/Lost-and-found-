@@ -153,4 +153,17 @@ textarea{min-height:90px;resize:vertical}
 .get .android{padding:4px 12px;border-radius:99px;background:var(--badge);color:var(--green-dark);font-size:14px;font-weight:700}
 .get .intro .hint{margin:0;color:var(--muted);font-size:14px}
 .get .scan{flex:0 1 340px;padding:20px;border:1px solid var(--line);border-radius:20px;box-shadow:0 1px 6px #00000014}
+.get .legal{flex-basis:100%;margin:0;font-size:14px}
 .get .scan img{display:block;width:100%;max-width:300px;height:auto;margin:0 auto}.get .scan p{margin:10px 0 0;font-weight:700}
+
+/* Privacy policy, terms and account deletion */
+.doc{width:100%;max-width:720px;margin:0 auto;padding:22px 20px 48px;line-height:1.55;overflow-wrap:anywhere}
+.doc h2{margin:0 0 10px;font-size:26px;line-height:1.25}.doc h2+p em{color:var(--muted)}
+.doc h3{margin:26px 0 8px;font-size:19px;color:var(--green-dark)}
+.doc>h2~h2{margin:26px 0 8px;font-size:19px;color:var(--green-dark)}
+.doc ul{padding-left:22px}.doc li{margin-bottom:6px}
+.doc .agree{display:flex;align-items:center;gap:10px;margin:16px 0 0;font-weight:400}.doc .agree input{width:22px;height:22px;flex:none;accent-color:var(--green)}
+.doc .btn.stop{background:var(--danger);border-color:var(--danger);color:#fff}
+.doc .legal,#drawer .df .legal{margin-top:28px;font-size:14px;color:var(--muted)}
+.agree{display:flex;align-items:flex-start;gap:10px;margin:14px 0 0;line-height:1.4}.agree input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--green)}
+#drawer .df{flex-wrap:wrap}#drawer .df .legal{flex-basis:100%;margin:0}
